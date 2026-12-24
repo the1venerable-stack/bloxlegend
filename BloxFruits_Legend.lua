@@ -36,7 +36,7 @@ if not SEA then
 	return
 end
 
--- إيقاف أي نسخة قديمة
+-- إيقاف أي نسخة قديمة وتنظيف الاتصالات
 local genv = (getgenv and getgenv()) or _G
 if genv.__BFLegendStop then
 	pcall(genv.__BFLegendStop)
@@ -53,9 +53,42 @@ pcall(function()
 		end
 	end
 end)
+
 local STOP = {stopped = false}
+local connections = {}
+local function connect(signal, fn)
+	local conn = signal:Connect(function(...)
+		if STOP.stopped then return end
+		fn(...)
+	end)
+	connections[#connections + 1] = conn
+	return conn
+end
+
+local flyBV, flyBG
+local function stopFly()
+	if flyBV then
+		pcall(function() flyBV:Destroy() end)
+		flyBV = nil
+	end
+	if flyBG then
+		pcall(function() flyBG:Destroy() end)
+		flyBG = nil
+	end
+end
+
+local activeTween = nil
 genv.__BFLegendStop = function()
 	STOP.stopped = true
+	if activeTween then
+		pcall(function() activeTween:Cancel() end)
+		activeTween = nil
+	end
+	stopFly()
+	for _, c in ipairs(connections) do
+		pcall(function() c:Disconnect() end)
+	end
+	table.clear(connections)
 end
 
 local Remotes = RS:WaitForChild("Remotes", 15)
@@ -128,7 +161,7 @@ local S = {
 	antiAfk = true,
 	spectate = "",
 	tpPlayer = "",
-	autoStat = "",
+	autoStat = "Melee",
 	autoStatOn = false,
 	autoStatAmount = 1,
 	-- الانتقال
@@ -193,19 +226,6 @@ local function lvl()
 	return 1
 end
 
-local function money()
-	local ok, a, b = pcall(function()
-		local d = lp.Data
-		local m = d:FindFirstChild("Money")
-		local f = d:FindFirstChild("Fragments")
-		return m and m.Value or 0, f and f.Value or 0
-	end)
-	if ok then
-		return a or 0, b or 0
-	end
-	return 0, 0
-end
-
 local function backpack()
 	return lp:FindFirstChildOfClass("Backpack")
 end
@@ -237,15 +257,24 @@ local function goTo(target, speed)
 	if not pos then return end
 	local d = (pos - r.Position).Magnitude
 	if d <= 6 then return end
+	if activeTween then
+		pcall(function() activeTween:Cancel() end)
+		activeTween = nil
+	end
 	if d > 2600 then
 		pcall(function()
 			r.CFrame = CFrame.new(pos)
 		end)
 		return
 	end
-	local t = TweenService:Create(r, TweenInfo.new(math.clamp(d / (speed or 320), 0.05, 0.55), Enum.EasingStyle.Linear), {CFrame = CFrame.new(pos)})
+	local dur = math.clamp(d / (speed or 320), 0.05, 8)
+	local t = TweenService:Create(r, TweenInfo.new(dur, Enum.EasingStyle.Linear), {CFrame = CFrame.new(pos)})
+	activeTween = t
 	t:Play()
 	t.Completed:Wait()
+	if activeTween == t then
+		activeTween = nil
+	end
 end
 
 local function tpTo(target)
@@ -253,6 +282,10 @@ local function tpTo(target)
 	if not r then return end
 	local pos = vecOf(target)
 	if not pos then return end
+	if activeTween then
+		pcall(function() activeTween:Cancel() end)
+		activeTween = nil
+	end
 	pcall(function()
 		r.CFrame = CFrame.new(pos)
 	end)
@@ -378,15 +411,17 @@ local function findMob(name, maxDist)
 			if h and hrp and h.Health > 0 then
 				local nl = m.Name:lower()
 				local d = r and (hrp.Position - r.Position).Magnitude or 0
-				if nl == low or nl:sub(1, #low) == low then
-					if d < bdPrefix then
-						bdPrefix = d
-						bestPrefix = m
-					end
-				elseif nl:find(low, 1, true) then
-					if d < bdAny then
-						bdAny = d
-						bestAny = m
+				if not maxDist or d <= maxDist then
+					if nl == low or nl:sub(1, #low) == low then
+						if d < bdPrefix then
+							bdPrefix = d
+							bestPrefix = m
+						end
+					elseif nl:find(low, 1, true) then
+						if d < bdAny then
+							bdAny = d
+							bestAny = m
+						end
 					end
 				end
 			end
@@ -403,7 +438,7 @@ local function attackMob(mob, offsetY)
 	goTo(hrp.Position + Vector3.new(0, offsetY or 16, 0))
 	equipWeapon()
 	buso()
-	hitEnemies(hrp.Position + Vector3.new(0, offsetY or 16, 0), 80, mob.Name)
+	hitEnemies(hrp.Position, 80, mob.Name)
 	if S.fastAttack then
 		clickAttack()
 	end
@@ -415,9 +450,13 @@ local function touchPart(part)
 	local r = root()
 	if not r then return end
 	local ok = pcall(function()
-		firetouchinterest(r, part, 0)
-		task.wait(0.05)
-		firetouchinterest(r, part, 1)
+		if type(firetouchinterest) == "function" then
+			firetouchinterest(r, part, 0)
+			task.wait(0.05)
+			firetouchinterest(r, part, 1)
+		else
+			error("no firetouchinterest")
+		end
 	end)
 	if not ok then
 		goTo(part.Position)
@@ -436,7 +475,7 @@ local function firePrompt(prompt)
 	end)
 end
 
--- البحث عن أقرب شيء بالاسم (يمشي على Workspace)
+-- البحث عن أقرب شيء بالاسم
 local function findNearestByName(names, maxDist, rootFolder)
 	local r = root()
 	if not r then return nil end
@@ -478,7 +517,6 @@ local function findNearestByName(names, maxDist, rootFolder)
 	end
 	return best
 end
-
 
 local Quests = {
   [1] = {
@@ -631,7 +669,6 @@ local Islands = {
   },
 }
 
--- ===================== بيانات إضافية =====================
 local Materials = {
 	[1] = {
 		{name = "Leather", mob = "Pirate", pos = {-1211.87, 4.78, 3916.83}},
@@ -662,7 +699,6 @@ local Materials = {
 	},
 }
 
--- جزر جديدة (تُقرأ من الخريطة مباشرة لأن الإحداثيات تتغير مع التحديثات)
 local ExtraIslands = {
 	[1] = {"Pirate Starter", "Marine Starter", "Middle Town", "Jungle", "Pirate Village", "Desert", "Frozen Village", "Marine Fortress", "Skylands", "Prison", "Colosseum", "Magma Village", "Underwater City", "Upper Skylands", "Fountain City", "Whirlpool", "Jean-Luc Island"},
 	[2] = {},
@@ -670,9 +706,29 @@ local ExtraIslands = {
 }
 
 local RaidChips = {"Flame", "Ice", "Quake", "Light", "Dark", "String", "Rumble", "Magma", "Human: Buddha", "Sand", "Bird: Phoenix", "Dough", "Shadow", "Control", "Spirit", "Venom", "Dragon", "Kitsune", "Magnet"}
-
 local StatList = {"Melee", "Defense", "Sword", "Gun", "Demon Fruit"}
 
+local KNOWN_BOSSES = {
+	["The Gorilla King"] = true, ["Bobby"] = true, ["Yeti"] = true, ["Mob Leader"] = true,
+	["Vice Admiral"] = true, ["Warden"] = true, ["Chief Warden"] = true, ["Swan"] = true,
+	["Magma Admiral"] = true, ["Fishman Lord"] = true, ["Wysper"] = true, ["Thunder God"] = true,
+	["Cyborg"] = true, ["Saber Expert"] = true, ["Greybeard"] = true, ["Diamond"] = true,
+	["Jeremy"] = true, ["Fajita"] = true, ["Don Swan"] = true, ["Smoke Admiral"] = true,
+	["Awakened Ice Admiral"] = true, ["Tide Keeper"] = true, ["Darkbeard"] = true,
+	["Cursed Captain"] = true, ["Order"] = true, ["Stone"] = true, ["Island Empress"] = true,
+	["Kilo Admiral"] = true, ["Captain Elephant"] = true, ["Beautiful Pirate"] = true,
+	["Cake Queen"] = true, ["Longma"] = true, ["Soul Reaper"] = true, ["Dough King"] = true,
+	["Cake Prince"] = true, ["rip_indra True Form"] = true, ["Tyrant of the Skies"] = true,
+}
+
+local function isBossModel(m)
+	if not m or not m:IsA("Model") then return false end
+	if KNOWN_BOSSES[m.Name] or string.find(m.Name, "Boss", 1, true) then
+		return true
+	end
+	local h = m:FindFirstChildOfClass("Humanoid")
+	return h ~= nil and h.MaxHealth >= 15000
+end
 
 -- ===================== واجهة المستخدم =====================
 local COL = {
@@ -839,10 +895,8 @@ stroke(floatBtn, COL.gold, 2, 0.2)
 
 -- ======== التبويبات ========
 local tabs = {}
-local activeTab = nil
 
 local function selectTab(t)
-	activeTab = t
 	for _, x in ipairs(tabs) do
 		if x == t then
 			x.page.Visible = true
@@ -1084,12 +1138,12 @@ local function addSlider(t, text, minV, maxV, default, callback)
 	corner(fill, 4)
 
 	local value = default
+	local span = maxV - minV
 	local function setFromX(x)
 		local ap = bar.AbsolutePosition.X
 		local aw = bar.AbsoluteSize.X
 		if aw <= 0 then return end
 		local p = math.clamp((x - ap) / aw, 0, 1)
-		local span = maxV - minV
 		local step = 1
 		if span < 2 then
 			step = 0.05
@@ -1108,7 +1162,8 @@ local function addSlider(t, text, minV, maxV, default, callback)
 			pcall(callback, value)
 		end
 	end
-	local p0 = math.clamp((default - minV) / math.max(1, (maxV - minV)), 0, 1)
+
+	local p0 = span > 0 and math.clamp((default - minV) / span, 0, 1) or 0
 	fill.Size = UDim2.new(p0, 0, 1, 0)
 	if callback then
 		pcall(callback, default)
@@ -1121,12 +1176,12 @@ local function addSlider(t, text, minV, maxV, default, callback)
 			setFromX(input.Position.X)
 		end
 	end)
-	UIS.InputChanged:Connect(function(input)
+	connect(UIS.InputChanged, function(input)
 		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 			setFromX(input.Position.X)
 		end
 	end)
-	UIS.InputEnded:Connect(function(input)
+	connect(UIS.InputEnded, function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = false
 		end
@@ -1142,7 +1197,7 @@ local picker = mk("Frame", {
 	Visible = false,
 	ZIndex = 60,
 }, host)
-mk("TextLabel", {
+local pickerTitle = mk("TextLabel", {
 	BackgroundTransparency = 1,
 	Size = UDim2.new(1, 0, 0, 36),
 	Text = "اختر",
@@ -1165,7 +1220,6 @@ local pickerBack = mk("TextButton", {
 	ZIndex = 61,
 }, picker)
 corner(pickerBack, 6)
-local pickerTitle = picker:FindFirstChildOfClass("TextLabel")
 
 local pickerScroll = mk("ScrollingFrame", {
 	Position = UDim2.new(0, 8, 0, 40),
@@ -1233,7 +1287,7 @@ local function addDropdown(t, text, options, current, callback)
 		BackgroundTransparency = 1,
 		Position = UDim2.new(0, 10, 0, 0),
 		Size = UDim2.new(1, -20, 1, 0),
-		Text = text .. ": " .. tostring(current or "—"),
+		Text = text .. ": " .. tostring(current ~= "" and current or "—"),
 		Font = Enum.Font.GothamMedium,
 		TextSize = 13,
 		TextColor3 = COL.text,
@@ -1343,14 +1397,14 @@ header.InputBegan:Connect(function(input)
 		startPos = rootFrame.Position
 	end
 end)
-UIS.InputChanged:Connect(function(input)
+connect(UIS.InputChanged, function(input)
 	if draggingFrame and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 		local d = input.Position - dragStart
 		local sc = uiScale.Scale
 		rootFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X / sc, startPos.Y.Scale, startPos.Y.Offset + d.Y / sc)
 	end
 end)
-UIS.InputEnded:Connect(function(input)
+connect(UIS.InputEnded, function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		draggingFrame = false
 	end
@@ -1363,12 +1417,12 @@ floatBtn.InputBegan:Connect(function(input)
 		draggingFloat = true
 	end
 end)
-UIS.InputChanged:Connect(function(input)
+connect(UIS.InputChanged, function(input)
 	if draggingFloat and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 		floatBtn.Position = UDim2.new(0, input.Position.X - 27, 0, input.Position.Y - 27)
 	end
 end)
-UIS.InputEnded:Connect(function(input)
+connect(UIS.InputEnded, function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		draggingFloat = false
 	end
@@ -1394,7 +1448,7 @@ local tHome = tab("الرئيسية", "🏠")
 UIx.status = addLabel(tHome, "جاري التحميل...", COL.text)
 addSection(tHome, "السيرفر")
 addButton(tHome, "إعادة الانضمام (Rejoin)", function()
-	TeleportService:Teleport(game.PlaceId)
+	TeleportService:Teleport(game.PlaceId, lp)
 end)
 addButton(tHome, "تبديل سيرفر (Hop)", function()
 	local ok = pcall(function()
@@ -1476,7 +1530,8 @@ local matOpts = {}
 for _, m in ipairs(Materials[SEA] or {}) do
 	matOpts[#matOpts + 1] = m.name
 end
-UIx.matDrop = addDropdown(tFarm, "اختر المادة", matOpts, matOpts[1] or "", function(v)
+S.material = matOpts[1] or ""
+UIx.matDrop = addDropdown(tFarm, "اختر المادة", matOpts, S.material, function(v)
 	S.material = v
 end)
 addToggle(tFarm, "فارم المادة المحددة", S.autoMaterial, function(v)
@@ -1520,7 +1575,7 @@ local function bossList()
 	end
 	pcall(function()
 		for _, v in ipairs(RS:GetChildren()) do
-			if string.find(v.Name, "Boss", 1, true) then
+			if isBossModel(v) then
 				add(v.Name)
 			end
 		end
@@ -1529,7 +1584,7 @@ local function bossList()
 		local ef = enemyFolder()
 		if ef then
 			for _, v in ipairs(ef:GetChildren()) do
-				if string.find(v.Name, "Boss", 1, true) then
+				if isBossModel(v) then
 					add(v.Name)
 				end
 			end
@@ -1699,12 +1754,17 @@ addButton(tPlayer, "راقب اللاعب (Spectate)", function()
 	local p = Players:FindFirstChild(S.tpPlayer)
 	if p and p.Character and p.Character:FindFirstChildOfClass("Humanoid") then
 		S.spectate = p.Name
-		WS.CurrentCamera.CameraSubject = p.Character:FindFirstChildOfClass("Humanoid")
+		if WS.CurrentCamera then
+			WS.CurrentCamera.CameraSubject = p.Character:FindFirstChildOfClass("Humanoid")
+		end
 	end
 end)
 addButton(tPlayer, "إلغاء المراقبة", function()
 	S.spectate = ""
-	WS.CurrentCamera.CameraSubject = hum()
+	local h = hum()
+	if h and WS.CurrentCamera then
+		WS.CurrentCamera.CameraSubject = h
+	end
 end)
 addButton(tPlayer, "تحديث قائمة اللاعبين", function()
 	UIx.playerDrop.setOptions(playerList())
@@ -1772,12 +1832,17 @@ addButton(tTp, "انتقل إلى الجزيرة", function()
 	end
 	local map = WS:FindFirstChild("Map")
 	local model = map and map:FindFirstChild(name, true)
-	if model and model:IsA("Model") then
-		local ok, cf = pcall(function()
-			return model:GetBoundingBox()
-		end)
-		if ok and cf then
-			tpTo(cf.Position + Vector3.new(0, 10, 0))
+	if model then
+		if model:IsA("Model") then
+			local ok, cf = pcall(function()
+				return model:GetBoundingBox()
+			end)
+			if ok and cf then
+				tpTo(cf.Position + Vector3.new(0, 10, 0))
+				return
+			end
+		elseif model:IsA("BasePart") then
+			tpTo(model.Position + Vector3.new(0, 10, 0))
 			return
 		end
 	end
@@ -1812,7 +1877,7 @@ end)
 addSection(tSet, "الإعدادات")
 addButton(tSet, "حفظ الإعدادات", function()
 	if type(writefile) == "function" then
-		local ok, err = pcall(function()
+		local ok = pcall(function()
 			writefile("BFLegend_Config.json", HttpService:JSONEncode(S))
 		end)
 		if ok then
@@ -1951,7 +2016,8 @@ local lastQuestStart = 0
 local questGoneSince = nil
 
 local function farmTick()
-	if not alive() then return end
+	local r = root()
+	if not r then return end
 	local lv = lvl()
 	local q = questFor(lv)
 	if not q then return end
@@ -1974,7 +2040,7 @@ local function farmTick()
 				buso()
 				local pos = hrp.Position + Vector3.new(0, 14, 4)
 				goTo(pos)
-				hitEnemies(pos, 80, q.mob)
+				hitEnemies(hrp.Position, 80, q.mob)
 				if S.fastAttack then
 					clickAttack()
 				end
@@ -1992,6 +2058,10 @@ local function farmTick()
 		equipWeapon()
 		buso()
 		if S.autoQuest then
+			local qPos = vecOf(q.pos)
+			if qPos and (qPos - r.Position).Magnitude > 150 then
+				goTo(qPos)
+			end
 			comm("StartQuest", q.id, q.index)
 		end
 	end
@@ -2168,7 +2238,7 @@ task.spawn(function()
 				local ef = enemyFolder()
 				if ef then
 					for _, m in ipairs(ef:GetChildren()) do
-						if string.find(m.Name, "Boss", 1, true) then
+						if isBossModel(m) then
 							local h = m:FindFirstChildOfClass("Humanoid")
 							if h and h.Health > 0 then
 								attackMob(m, 14)
@@ -2178,7 +2248,7 @@ task.spawn(function()
 					end
 				end
 				for _, v in ipairs(RS:GetChildren()) do
-					if string.find(v.Name, "Boss", 1, true) then
+					if isBossModel(v) then
 						local hrp = v:FindFirstChild("HumanoidRootPart")
 						if hrp then
 							goTo(hrp.CFrame.Position + Vector3.new(0, 12, 0))
@@ -2311,7 +2381,7 @@ task.spawn(function()
 						if h and h.Health > 0 then
 							equipWeapon()
 							buso()
-							hitEnemies(pos + Vector3.new(0, 28, 0), 140)
+							hitEnemies(pos, 140)
 							if S.fastAttack then clickAttack() end
 						end
 						return
@@ -2347,7 +2417,7 @@ task.spawn(function()
 		if alive() then
 			pcall(function()
 				if S.pressF and not getBoat() then
-					if not lastPress or os.clock() - lastPress > 1.2 then
+					if os.clock() - lastPress > 1.2 then
 						lastPress = os.clock()
 						local bp = findNearestByName({"boat"}, 300, WS)
 						if bp then
@@ -2357,9 +2427,9 @@ task.spawn(function()
 				end
 				local boat = getBoat()
 				if boat then
-					if S.shipSpeed then
-						local h = hum()
-						if h then h.WalkSpeed = math.max(S.walkSpeed, S.shipSpeed) end
+					local h = hum()
+					if h and h.SeatPart and h.SeatPart:IsA("VehicleSeat") then
+						h.SeatPart.MaxSpeed = S.shipSpeed
 					end
 					if S.shipNoclip then
 						for _, p in ipairs(boat:GetDescendants()) do
@@ -2373,9 +2443,9 @@ task.spawn(function()
 							for _, m in ipairs(sf:GetChildren()) do
 								local bp = m:FindFirstChildWhichIsA("BasePart", true)
 								if bp then
-								target = bp.Position
-								break
-							end
+									target = bp.Position
+									break
+								end
 							end
 						end
 						if target then
@@ -2418,12 +2488,10 @@ task.spawn(function()
 				if chip then
 					local map = WS:FindFirstChild("Map")
 					local summon = map and map:FindFirstChild("RaidSummon2", true)
-					if summon then
-						if type(fireclickdetector) == "function" then
-							for _, d in ipairs(summon:GetDescendants()) do
-								if d:IsA("ClickDetector") then
-									pcall(fireclickdetector, d)
-								end
+					if summon and type(fireclickdetector) == "function" then
+						for _, d in ipairs(summon:GetDescendants()) do
+							if d:IsA("ClickDetector") then
+								pcall(fireclickdetector, d)
 							end
 						end
 					end
@@ -2438,7 +2506,9 @@ task.spawn(function()
 		task.wait(0.3)
 		if S.autoRaid and alive() then
 			pcall(function()
-				local hit = hitEnemies(root().Position, 160)
+				local r = root()
+				if not r then return end
+				local hit = hitEnemies(r.Position, 160)
 				if hit then
 					equipWeapon()
 					buso()
@@ -2450,7 +2520,7 @@ task.spawn(function()
 					for _, isl in ipairs(loc:GetChildren()) do
 						local part = isl:FindFirstChildWhichIsA("BasePart", true) or (isl:IsA("BasePart") and isl)
 						if part and isl.Name:find("Island", 1, true) then
-							local d = (part.Position - root().Position).Magnitude
+							local d = (part.Position - r.Position).Magnitude
 							if d > 60 then
 								tpTo(part.Position + Vector3.new(0, 5, 0))
 							end
@@ -2569,7 +2639,11 @@ local function espEnsure(part, text, color)
 		local hl = nil
 		pcall(function()
 			hl = Instance.new("Highlight")
-			hl.Adornee = part.Parent or part
+			local targetAdornee = part
+			if part.Parent and (part.Parent:IsA("Model") or part.Parent:IsA("Tool")) and part.Parent ~= WS and part.Parent.Name ~= "Map" then
+				targetAdornee = part.Parent
+			end
+			hl.Adornee = targetAdornee
 			hl.FillColor = color
 			hl.OutlineColor = color
 			hl.FillTransparency = 0.65
@@ -2604,7 +2678,7 @@ local function espTick()
 			for _, m in ipairs(ef:GetChildren()) do
 				local hrp = m:FindFirstChild("HumanoidRootPart")
 				if hrp then
-					local isBoss = string.find(m.Name, "Boss", 1, true) ~= nil
+					local isBoss = isBossModel(m)
 					if (isBoss and S.espBoss) or (not isBoss and S.espEnemies) then
 						handle(hrp, hrp.Position, m.Name, isBoss and Color3.fromRGB(255, 85, 85) or Color3.fromRGB(255, 185, 65))
 					end
@@ -2685,11 +2759,9 @@ task.spawn(function()
 		if any and alive() then
 			pcall(espTick)
 		elseif not any and next(espTracked) ~= nil then
-			for _, k in ipairs((function()
-				local t = {}
-				for key in pairs(espTracked) do t[#t + 1] = key end
-				return t
-			end)()) do
+			local keys = {}
+			for key in pairs(espTracked) do keys[#keys + 1] = key end
+			for _, k in ipairs(keys) do
 				espDestroy(k)
 			end
 		end
@@ -2717,8 +2789,7 @@ task.spawn(function()
 end)
 
 -- نو كليب
-RunService.Stepped:Connect(function()
-	if STOP.stopped then return end
+connect(RunService.Stepped, function()
 	if S.noclip and lp.Character then
 		pcall(function()
 			for _, p in ipairs(lp.Character:GetDescendants()) do
@@ -2731,7 +2802,7 @@ RunService.Stepped:Connect(function()
 end)
 
 -- قفز لا نهائي
-UIS.JumpRequest:Connect(function()
+connect(UIS.JumpRequest, function()
 	if S.infJump then
 		local h = hum()
 		if h then
@@ -2768,20 +2839,7 @@ task.spawn(function()
 end)
 
 -- طيران
-local flyBV, flyBG
-local function stopFly()
-	if flyBV then
-		pcall(function() flyBV:Destroy() end)
-		flyBV = nil
-	end
-	if flyBG then
-		pcall(function() flyBG:Destroy() end)
-		flyBG = nil
-	end
-end
-
-RunService.RenderStepped:Connect(function()
-	if STOP.stopped then return end
+connect(RunService.RenderStepped, function()
 	if S.fly and alive() then
 		local r = root()
 		if not r then return end
@@ -2846,11 +2904,10 @@ local lastWeaponScan = 0
 
 local function statusTick()
 	local lv = lvl()
-	local exp, beli, frag = "?", 0, 0
+	local exp, beli = "?", 0
 	pcall(function()
 		exp = tostring(lp.Data.Exp.Value)
 		beli = lp.Data.Money.Value
-		frag = lp.Data.Fragments and lp.Data.Fragments.Value or 0
 	end)
 	UIx.status.Text = string.format("🎯 المستوى: %d   ✨ الخبرة: %s   💰 العملات: %s", lv, exp, tostring(beli))
 	local q = questFor(lv)
