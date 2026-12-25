@@ -25,7 +25,10 @@ local SEA = ({
 	[7449423635] = 3, [100117331123089] = 3,
 })[game.PlaceId]
 
+local noNotify = false
+
 local function toast(title, text)
+	if noNotify then return end
 	pcall(function()
 		StarterGui:SetCore("SendNotification", {Title = title, Text = text, Duration = 5})
 	end)
@@ -229,6 +232,107 @@ local S = {
 	-- الإعدادات
 	uiScale = 1,
 	whiteScreen = false,
+	-- فارم إضافي
+	autoNearest = false,
+	autoBerry = false,
+	berryHop = false,
+	farmMob = "",
+	autoFarmMob = false,
+	farmIsland = "",
+	autoFarmIsland = false,
+	eliteHop = false,
+	autoIndra = false,
+	autoKillIndra = false,
+	autoSummonCakePrince = false,
+	doughKingHop = false,
+	acceptBoneQuest = false,
+	autoRandomBone = false,
+	autoTyrant = false,
+	autoSummonTyrant = false,
+	bossAcceptQuest = false,
+	-- ماستري
+	masteryTool = "سيف",
+	masteryHealthPct = 70,
+	masteryZ = true,
+	masteryX = true,
+	masteryC = true,
+	masteryV = false,
+	masteryF = false,
+	autoMasteryFruit = false,
+	autoMasteryGun = false,
+	autoMasterySword = false,
+	-- إعدادات إضافية
+	autoHop = false,
+	hopDelay = 20,
+	autoSpawn = false,
+	autoSpinHaki = false,
+	safeMode = false,
+	removeVFX = false,
+	disableNotify = false,
+	-- الصيد
+	fishRod = "Fishing Rod",
+	fishBait = "Basic Bait",
+	autoBuyRod = false,
+	autoFishing = false,
+	autoSellFish = false,
+	autoCatch = false,
+	autoCompleteFishQuest = false,
+	autoOpenChestNPC = false,
+	-- مهام وأغراض
+	itemQuest = "",
+	autoCDK = false,
+	autoTTK = false,
+	autoRengoku = false,
+	autoAccessory = false,
+	accessory = "",
+	autoGun = false,
+	gun = "",
+	autoOther = false,
+	otherItem = "",
+	autoObsV2 = false,
+	-- البحر الإضافي
+	autoPressW = false,
+	seaZone = "",
+	autoBuyBoat = false,
+	autoShark = false,
+	seaCraft = "",
+	autoSeaCraft = false,
+	autoAzureEmber = false,
+	autoFrozenDim = false,
+	-- البركان والعرق
+	autoDojo = false,
+	autoDragonHunter = false,
+	autoDracoTrial = false,
+	autoVolcanoCraft = false,
+	autoVolcanicMagnet = false,
+	autoDriveVolcano = false,
+	autoGolem = false,
+	autoCollectGear = false,
+	autoRaceV2 = false,
+	autoTrialV4 = false,
+	autoPullLever = false,
+	-- إسب إضافي
+	espIsland = false,
+	espSword = false,
+	espMirage = false,
+	espGear = false,
+	espSea = false,
+	espDealer = false,
+	-- غارة / لاو / دانجون
+	autoNextIsland = false,
+	raidGetFruit = false,
+	autoLaw = false,
+	autoStartLaw = false,
+	autoKillLaw = false,
+	autoDungeon = false,
+	-- لاعب المهمة
+	questPlayer = "",
+	autoKillPlayerQuest = false,
+	autoAcceptPlayerQuest = false,
+	autoSafeZone = false,
+	-- انتقال إضافي
+	portal = "",
+	npc = "",
 }
 
 -- ===================== أدوات مساعدة =====================
@@ -893,6 +997,14 @@ local RedeemCodes = {
 	"EARN_FRUITS", "FIGHT4FRUIT", "NOEXPLOITER", "NOOB2ADMIN", "CODESLIDE", "ADMINHACKED",
 }
 
+local Rods = {"Fishing Rod", "Bronze Rod", "Iron Rod", "Coral Rod", "Sunken Rod", "Mythical Rod", "Leviathan Rod", "Magnet Rod"}
+local Baits = {"Basic Bait", "Apple Bait", "Golden Bait", "Bread Bait", "Shrimp Bait", "Truffle Bait", "Mystery Bait", "Shark Bait"}
+local Accessories = {"Black Cape", "Swordsman Hat", "Tomoe Ring", "Pale Scarf", "Swan Glasses", "Dark Coat", "Lei", "Valkyrie Helmet", "Bandanna", "Pretty Helmet", "Skeleton Key"}
+local Guns = {"Slingshot", "Musket", "Flintlock", "Refined Slingshot", "Cannon", "Refined Musket", "Refined Flintlock", "Bazooka", "Acidum Rifle", "Kabucha", "Serpent Bow", "Soul Guitar", "Skull Guitar"}
+local Swords = {"Katana", "Cutlass", "Iron Machete", "Dual Katana", "Shark Saw", "Twin Hooks", "Pipe", "Soul Cane", "Jitte", "Triple Katana", "Dual-Headed Blade", "Wando", "Bisento", "Pole (2nd Form)", "Saddi", "Shisui", "Rengoku", "Koko", "Saber", "Trident", "Tushita", "Yama", "Cursed Dual Katana", "Dark Blade", "True Triple Katana"}
+local LegendarySwords = {"Wando", "Bisento", "Pole (2nd Form)", "Saddi", "Shisui", "Rengoku", "Koko", "Saber", "Trident", "Tushita", "Yama", "Cursed Dual Katana", "Dark Blade", "True Triple Katana"}
+local SeaZones = {"Zone 1", "Zone 2", "Zone 3", "Zone 4", "Zone 5", "Zone 6"}
+
 local KNOWN_BOSSES = {
 	["The Gorilla King"] = true, ["Bobby"] = true, ["Yeti"] = true, ["Mob Leader"] = true,
 	["Vice Admiral"] = true, ["Warden"] = true, ["Chief Warden"] = true, ["Swan"] = true,
@@ -957,6 +1069,115 @@ local function serverHop(lowPlayers)
 	if not ok then
 		toast("Blox Fruits Legend", "تعذر تبديل السيرفر: " .. tostring(err))
 	end
+end
+
+-- البحث عن NPC بالاسم
+local function findNPCByName(name)
+	if not name or name == "" then return nil end
+	local nf = WS:FindFirstChild("NPCs")
+	if not nf then return nil end
+	local low = name:lower()
+	for _, m in ipairs(nf:GetChildren()) do
+		if m:IsA("Model") and m.Name:lower():find(low, 1, true) then
+			return m
+		end
+	end
+	return nil
+end
+
+-- أقرب عدو حي بدون تحديد اسم
+local function findNearestEnemy(refPos, maxDist)
+	local ef = enemyFolder()
+	if not ef then return nil end
+	local r = root()
+	local origin = refPos or (r and r.Position)
+	local best, bd = nil, maxDist or math.huge
+	for _, m in ipairs(ef:GetChildren()) do
+		if m:IsA("Model") then
+			local h = m:FindFirstChildOfClass("Humanoid")
+			local hrp = m:FindFirstChild("HumanoidRootPart")
+			if h and hrp and h.Health > 0 then
+				local d = origin and (hrp.Position - origin).Magnitude or 0
+				if d < bd then
+					bd = d
+					best = m
+				end
+			end
+		end
+	end
+	return best
+end
+
+-- ضغط جميع ClickDetectors داخل نموذج/جزء
+local function fireClickDetectors(parent)
+	if not parent or type(fireclickdetector) ~= "function" then return end
+	for _, d in ipairs(parent:GetDescendants()) do
+		if d:IsA("ClickDetector") then
+			pcall(function() fireclickdetector(d) end)
+		end
+	end
+end
+
+-- البحث عن أداة في الحقيبة أو الشخصية
+local function getTool(name)
+	local c = char()
+	local b = backpack()
+	if c then
+		local t = c:FindFirstChild(name)
+		if t and t:IsA("Tool") then return t end
+	end
+	if b then
+		local t = b:FindFirstChild(name)
+		if t and t:IsA("Tool") then return t end
+	end
+	return nil
+end
+
+-- تجهيز أداة بالاسم
+local function equipTool(name)
+	local t = getTool(name)
+	if t then
+		local h = hum()
+		if h then pcall(function() h:EquipTool(t) end) end
+	end
+end
+
+-- البحث عن أقرب عنصر باسم مطابق داخل الخريطة (مع إرجاع الجزء والنموذج)
+local function findNearestModelByName(names, maxDist, rootFolder)
+	local r = root()
+	if not r then return nil end
+	local best, bd = nil, maxDist or math.huge
+	local function match(n)
+		local nl = n:lower()
+		for _, key in ipairs(names) do
+			if nl:find(key:lower(), 1, true) then return true end
+		end
+		return false
+	end
+	local queue = {rootFolder or WS}
+	local visited = 0
+	while #queue > 0 and visited < 5000 do
+		local cur = table.remove(queue)
+		visited = visited + 1
+		for _, ch in ipairs(cur:GetChildren()) do
+			if ch:IsA("Model") then
+				if match(ch.Name) then
+					local hrp = ch:FindFirstChild("HumanoidRootPart") or ch:FindFirstChildWhichIsA("BasePart", true)
+					if hrp and hrp:IsA("BasePart") then
+						local d = (hrp.Position - r.Position).Magnitude
+						if d < bd then
+							bd = d
+							best = ch
+						end
+					end
+				end
+				queue[#queue + 1] = ch
+			elseif ch:IsA("Folder") then
+				queue[#queue + 1] = ch
+			end
+		end
+	end
+	return best
 end
 
 -- ===================== بناء الواجهة =====================
@@ -1602,6 +1823,67 @@ do
 		UI.toggle(tFarm, "فارم كيك برنس / كاتاكوري (Cake Prince)", S.autoCakePrince, function(v) S.autoCakePrince = v end)
 		UI.toggle(tFarm, "فارم العظام تلقائياً (Haunted Bones)", S.autoBones, function(v) S.autoBones = v end)
 	end
+
+	local function mobNameList()
+		local list, seen = {}, {}
+		local function add(n)
+			if n and n ~= "" and not seen[n] then
+				seen[n] = true
+				list[#list + 1] = n
+			end
+		end
+		local ef = enemyFolder()
+		if ef then
+			for _, m in ipairs(ef:GetChildren()) do
+				if m:IsA("Model") then add(m.Name) end
+			end
+		end
+		table.sort(list)
+		return list
+	end
+	local function farmIslandList()
+		local list, seen = {}, {}
+		local function add(n)
+			if n and not seen[n] then
+				seen[n] = true
+				list[#list + 1] = n
+			end
+		end
+		for n, _ in pairs(Islands[SEA] or {}) do add(n) end
+		for _, n in ipairs(ExtraIslands[SEA] or {}) do add(n) end
+		table.sort(list)
+		return list
+	end
+
+	UI.section(tFarm, "فارم متقدم (أقرب وحش / وحش محدد / جزيرة)")
+	UI.toggle(tFarm, "فارم أقرب وحش تلقائياً (Auto Farm Nearest)", S.autoNearest, function(v) S.autoNearest = v end)
+	UIx.farmMobDrop = UI.dropdown(tFarm, "اختر وحشاً للفارم", mobNameList(), S.farmMob, function(v) S.farmMob = v end)
+	UI.toggle(tFarm, "فارم الوحش المحدد", S.autoFarmMob, function(v) S.autoFarmMob = v end)
+	UI.button(tFarm, "تحديث قائمة الوحوش", function() UIx.farmMobDrop.setOptions(mobNameList()) end)
+	UIx.farmIslandDrop = UI.dropdown(tFarm, "اختر الجزيرة للفارم", farmIslandList(), S.farmIsland, function(v) S.farmIsland = v end)
+	UI.toggle(tFarm, "فارم الجزيرة المحددة", S.autoFarmIsland, function(v) S.autoFarmIsland = v end)
+	UI.button(tFarm, "تحديث قائمة الجزر", function() UIx.farmIslandDrop.setOptions(farmIslandList()) end)
+
+	UI.section(tFarm, "التوت والفواكه")
+	UI.toggle(tFarm, "فارم التوت تلقائياً (Auto Berry)", S.autoBerry, function(v) S.autoBerry = v end)
+	UI.toggle(tFarm, "فارم التوت مع تبديل السيرفر", S.berryHop, function(v) S.berryHop = v end)
+
+	UI.section(tFarm, "البوسات المتقدمة")
+	UI.toggle(tFarm, "صائد النخبة مع تبديل السيرفر", S.eliteHop, function(v) S.eliteHop = v end)
+	UI.toggle(tFarm, "استدعاء ريب إندرا (Rip Indra)", S.autoIndra, function(v) S.autoIndra = v end)
+	UI.toggle(tFarm, "فارم / قتل ريب إندرا", S.autoKillIndra, function(v) S.autoKillIndra = v end)
+	UI.toggle(tFarm, "استدعاء كيك برنس تلقائياً", S.autoSummonCakePrince, function(v) S.autoSummonCakePrince = v end)
+	UI.toggle(tFarm, "فارم دوو كينج مع تبديل السيرفر", S.doughKingHop, function(v) S.doughKingHop = v end)
+	UI.toggle(tFarm, "قبول مهام العظام تلقائياً", S.acceptBoneQuest, function(v) S.acceptBoneQuest = v end)
+	UI.toggle(tFarm, "عظام عشوائية تلقائياً", S.autoRandomBone, function(v) S.autoRandomBone = v end)
+	UI.toggle(tFarm, "فارم طاغية السماوات (Tyrant)", S.autoTyrant, function(v) S.autoTyrant = v end)
+	UI.toggle(tFarm, "استدعاء طاغية السماوات", S.autoSummonTyrant, function(v) S.autoSummonTyrant = v end)
+	UI.button(tFarm, "فحص حالة طاغية السماوات", function()
+		local map = WS:FindFirstChild("Map")
+		local boss = map and (map:FindFirstChild("Tyrant of the Skies") or map:FindFirstChild("TyrantOfTheSkies"))
+		toast("Blox Fruits Legend", "Tyrant: " .. (boss and "موجود ✅" or "غير موجود ❌"))
+	end)
+	UI.toggle(tFarm, "قبول مهام البوس تلقائياً", S.bossAcceptQuest, function(v) S.bossAcceptQuest = v end)
 end
 
 -- 3. الفواكه
@@ -1739,6 +2021,16 @@ do
 	UI.toggle(tSea, "إبحار القارب تلقائياً", S.autoSail, function(v) S.autoSail = v end)
 	UI.slider(tSea, "سرعة القارب", 100, 700, S.shipSpeed, function(v) S.shipSpeed = v end)
 	UI.toggle(tSea, "نو كليب القارب (No Clip Ship)", S.shipNoclip, function(v) S.shipNoclip = v end)
+
+	UI.section(tSea, "إبحار متقدم")
+	UI.toggle(tSea, "ضغط W تلقائياً (Auto Press W)", S.autoPressW, function(v) S.autoPressW = v end)
+	UI.dropdown(tSea, "اختر المنطقة/المستوى", SeaZones, S.seaZone, function(v) S.seaZone = v end)
+	UI.toggle(tSea, "شراء قارب تلقائياً", S.autoBuyBoat, function(v) S.autoBuyBoat = v end)
+	UI.toggle(tSea, "هجوم القرش تلقائياً (Auto Shark)", S.autoShark, function(v) S.autoShark = v end)
+	UI.dropdown(tSea, "اختر تصنيع حدث البحر", {"Shark", "Monster", "Leviathan"}, S.seaCraft, function(v) S.seaCraft = v end)
+	UI.toggle(tSea, "تصنيع حدث البحر تلقائياً", S.autoSeaCraft, function(v) S.autoSeaCraft = v end)
+	UI.toggle(tSea, "جمع جمرة اللازورد (Azure Ember)", S.autoAzureEmber, function(v) S.autoAzureEmber = v end)
+	UI.toggle(tSea, "البعد المتجمد (Frozen Dimension)", S.autoFrozenDim, function(v) S.autoFrozenDim = v end)
 end
 
 -- 8. الغارات
@@ -1749,6 +2041,14 @@ do
 	UI.toggle(tRaid, "شراء شريحة الغارة تلقائياً", S.autoBuyChip, function(v) S.autoBuyChip = v end)
 	UI.toggle(tRaid, "بدء الغارة تلقائياً", S.autoStartRaid, function(v) S.autoStartRaid = v end)
 	UI.toggle(tRaid, "قتل داخل الغارة تلقائياً", S.autoRaid, function(v) S.autoRaid = v end)
+	UI.toggle(tRaid, "الانتقال للجزيرة التالية تلقائياً", S.autoNextIsland, function(v) S.autoNextIsland = v end)
+	UI.toggle(tRaid, "أخذ فاكهة من الغارة (Get Fruit)", S.raidGetFruit, function(v) S.raidGetFruit = v end)
+	UI.section(tRaid, "لاو (Law)")
+	UI.toggle(tRaid, "شراء مايكروشيب لاو", S.autoStartLaw, function(v) S.autoStartLaw = v end)
+	UI.toggle(tRaid, "بدء معركة لاو", S.autoLaw, function(v) S.autoLaw = v end)
+	UI.toggle(tRaid, "قتل لاو تلقائياً", S.autoKillLaw, function(v) S.autoKillLaw = v end)
+	UI.section(tRaid, "الدانجون (Dungeon)")
+	UI.toggle(tRaid, "دانجون تلقائي (TP أعلى/أسفل)", S.autoDungeon, function(v) S.autoDungeon = v end)
 	UI.section(tRaid, "استيقاظ الفاكهة")
 	UI.button(tRaid, "فحص حالة الاستيقاظ", function()
 		local r = comm("Awakener", "Check")
@@ -1772,6 +2072,12 @@ do
 	UI.toggle(tEsp, "الـ NPC", S.espNpcs, function(v) S.espNpcs = v end)
 	UI.toggle(tEsp, "زهور الريس V2 (Flowers)", S.espFlowers, function(v) S.espFlowers = v end)
 	UI.toggle(tEsp, "التوت (Berries)", S.espBerries, function(v) S.espBerries = v end)
+	UI.toggle(tEsp, "الجزر (Islands)", S.espIsland, function(v) S.espIsland = v end)
+	UI.toggle(tEsp, "السيوف الأسطورية", S.espSword, function(v) S.espSword = v end)
+	UI.toggle(tEsp, "جزيرة السراب (Mirage)", S.espMirage, function(v) S.espMirage = v end)
+	UI.toggle(tEsp, "العتاد (Gear)", S.espGear, function(v) S.espGear = v end)
+	UI.toggle(tEsp, "وحوش البحر", S.espSea, function(v) S.espSea = v end)
+	UI.toggle(tEsp, "التاجر المتقدم (Dealer)", S.espDealer, function(v) S.espDealer = v end)
 	UI.slider(tEsp, "أقصى مسافة للعرض", 200, 20000, S.espRange, function(v) S.espRange = v end)
 end
 
@@ -1826,6 +2132,13 @@ do
 	end)
 	UI.button(tPlayer, "تحديث قائمة اللاعبين", function() UIx.playerDrop.setOptions(playerList()) end)
 	UI.toggle(tPlayer, "مهاجمة اللاعب المحدد تلقائياً (PvP)", S.attackPlayer, function(v) S.attackPlayer = v end)
+
+	UI.section(tPlayer, "مهام اللاعب (Player Quest)")
+	UIx.questPlayerDrop = UI.dropdown(tPlayer, "اختر لاعب المهمة", playerList(), S.questPlayer, function(v) S.questPlayer = v end)
+	UI.button(tPlayer, "تحديث قائمة اللاعبين", function() UIx.questPlayerDrop.setOptions(playerList()) end)
+	UI.toggle(tPlayer, "قبول مهمة اللاعب تلقائياً", S.autoAcceptPlayerQuest, function(v) S.autoAcceptPlayerQuest = v end)
+	UI.toggle(tPlayer, "قتل لاعب المهمة تلقائياً", S.autoKillPlayerQuest, function(v) S.autoKillPlayerQuest = v end)
+	UI.toggle(tPlayer, "المنطقة الآمنة تلقائياً", S.autoSafeZone, function(v) S.autoSafeZone = v end)
 
 	UI.section(tPlayer, "نقاط الإحصائيات")
 	UIx.statDrop = UI.dropdown(tPlayer, "اختر الإحصائية", StatList, S.autoStat, function(v) S.autoStat = v end)
@@ -1895,6 +2208,72 @@ do
 	UI.button(tTp, "الذهاب إلى البحر الأول", function() comm("TravelMain") end)
 	UI.button(tTp, "الذهاب إلى البحر الثاني", function() comm("TravelDressrosa") end)
 	UI.button(tTp, "الذهاب إلى البحر الثالث", function() comm("TravelZou") end)
+
+	UI.section(tTp, "البوابات (Portal)")
+	local function portalList()
+		local list, seen = {}, {}
+		local function add(n)
+			if n and not seen[n] then
+				seen[n] = true
+				list[#list + 1] = n
+			end
+		end
+		pcall(function()
+			local map = WS:FindFirstChild("Map")
+			if map then
+				for _, d in ipairs(map:GetDescendants()) do
+					if d:IsA("BasePart") and d.Name:lower():find("portal", 1, true) then
+						add(d.Name)
+					end
+				end
+			end
+		end)
+		table.sort(list)
+		return list
+	end
+	UIx.portalDrop = UI.dropdown(tTp, "اختر البوابة", portalList(), S.portal, function(v) S.portal = v end)
+	UI.button(tTp, "⚡ انتقال مباشر إلى البوابة", function()
+		if not S.portal or S.portal == "" then
+			toast("Blox Fruits Legend", "اختر بوابة أولاً")
+			return
+		end
+		local part = findNearestByName({S.portal}, 1e9, WS:FindFirstChild("Map") or WS)
+		if part then
+			tpTo(part.Position + Vector3.new(0, 4, 0))
+			fireClickDetectors(part.Parent or part)
+		else
+			toast("Blox Fruits Legend", "لم يتم العثور على البوابة")
+		end
+	end)
+	UI.button(tTp, "تحديث قائمة البوابات", function() UIx.portalDrop.setOptions(portalList()) end)
+
+	UI.section(tTp, "الانتقال إلى NPC")
+	local function npcList()
+		local list, seen = {}, {}
+		local function add(n)
+			if n and not seen[n] then
+				seen[n] = true
+				list[#list + 1] = n
+			end
+		end
+		local nf = WS:FindFirstChild("NPCs")
+		if nf then
+			for _, m in ipairs(nf:GetChildren()) do
+				if m:IsA("Model") then add(m.Name) end
+			end
+		end
+		table.sort(list)
+		return list
+	end
+	UIx.npcDrop = UI.dropdown(tTp, "اختر الـ NPC", npcList(), S.npc, function(v) S.npc = v end)
+	UI.button(tTp, "✈️ طيران سلس إلى الـ NPC", function()
+		local m = findNPCByName(S.npc)
+		if m then
+			local hrp = m:FindFirstChild("HumanoidRootPart") or m:FindFirstChildWhichIsA("BasePart", true)
+			if hrp then goTo(hrp.Position + Vector3.new(0, 4, 0), S.tweenSpeed) end
+		end
+	end)
+	UI.button(tTp, "تحديث قائمة الـ NPC", function() UIx.npcDrop.setOptions(npcList()) end)
 end
 
 -- 12. المهارات
@@ -1928,13 +2307,14 @@ do
 		{"Sanguine Art", "BuySanguineArt"},
 	}
 	for _, st in ipairs(styles) do
-		UI.button(tShop, "شراء " .. st[1], function()
-			if type(st[2]) == "table" then
-				comm(table.unpack(st[2]))
+		local styleName, styleCmd = st[1], st[2]
+		UI.button(tShop, "شراء " .. styleName, function()
+			if type(styleCmd) == "table" then
+				comm(table.unpack(styleCmd))
 			else
-				comm(st[2])
+				comm(styleCmd)
 			end
-			toast("Blox Fruits Legend", "تم إرسال طلب شراء " .. st[1])
+			toast("Blox Fruits Legend", "تم إرسال طلب شراء " .. styleName)
 		end)
 	end
 	UI.section(tShop, "القدرات الأساسية (Abilities)")
@@ -1988,6 +2368,15 @@ do
 			old:Destroy()
 		end
 	end)
+	UI.section(tSet, "إعدادات متقدمة")
+	UI.toggle(tSet, "تبديل سيرفر تلقائي مع البوت (Auto Hop)", S.autoHop, function(v) S.autoHop = v end)
+	UI.slider(tSet, "تأخير تبديل السيرفر (ثانية)", 5, 120, S.hopDelay, function(v) S.hopDelay = v end)
+	UI.toggle(tSet, "تعيين نقطة الرسبون تلقائياً", S.autoSpawn, function(v) S.autoSpawn = v end)
+	UI.toggle(tSet, "تفعيل هاكي الدوران تلقائياً (Spin Haki)", S.autoSpinHaki, function(v) S.autoSpinHaki = v end)
+	UI.toggle(tSet, "الوضع الآمن (Safe Mode)", S.safeMode, function(v) S.safeMode = v end)
+	UI.toggle(tSet, "إزالة تأثيرات الضرب (Remove Hit VFX)", S.removeVFX, function(v) S.removeVFX = v end)
+	UI.toggle(tSet, "تعطيل الإشعارات (Disable Notify)", S.disableNotify, function(v) S.disableNotify = v end)
+
 	UI.section(tSet, "الحفظ والتحميل")
 	UI.button(tSet, "حفظ الإعدادات", function()
 		if type(writefile) == "function" then
@@ -2013,6 +2402,106 @@ do
 	UI.button(tSet, "إخفاء الواجهة", function() UI.setUIVisible(false) end)
 	UI.label(tSet, "اضغط زر BF العائم لإعادة فتح القائمة.", UI.COL.muted)
 	UI.label(tSet, "الإصدار: Legend Pro 3.0 • عربي بالكامل", UI.COL.gold)
+end
+
+-- 15. الصيد
+do
+	local tFish = UI.tab("الصيد", "🎣")
+	UI.section(tFish, "إعدادات الصيد")
+	UI.dropdown(tFish, "اختر صنارة الصيد", Rods, S.fishRod, function(v) S.fishRod = v end)
+	UI.dropdown(tFish, "اختر الطُعم", Baits, S.fishBait, function(v) S.fishBait = v end)
+	UI.toggle(tFish, "شراء الصنارة تلقائياً", S.autoBuyRod, function(v) S.autoBuyRod = v end)
+	UI.toggle(tFish, "صيد تلقائي", S.autoFishing, function(v) S.autoFishing = v end)
+	UI.toggle(tFish, "بيع السمك تلقائياً", S.autoSellFish, function(v) S.autoSellFish = v end)
+	UI.toggle(tFish, "اصطياد السمك تلقائياً (Catch)", S.autoCatch, function(v) S.autoCatch = v end)
+	UI.toggle(tFish, "إكمال مهمة الصيد تلقائياً", S.autoCompleteFishQuest, function(v) S.autoCompleteFishQuest = v end)
+	UI.toggle(tFish, "فتح الصناديق / الـ NPC تلقائياً", S.autoOpenChestNPC, function(v) S.autoOpenChestNPC = v end)
+end
+
+-- 16. المهام والأغراض
+do
+	local tItem = UI.tab("الأغراض", "🎁")
+	UI.section(tItem, "الأسلحة الأسطورية")
+	UI.toggle(tItem, "فارم السيف الملعون المزدوج (CDK)", S.autoCDK, function(v) S.autoCDK = v end)
+	UI.toggle(tItem, "فارم الكاتانا الثلاثية الحقيقية (TTK)", S.autoTTK, function(v) S.autoTTK = v end)
+	UI.toggle(tItem, "فارم رينجوكو (Rengoku)", S.autoRengoku, function(v) S.autoRengoku = v end)
+	UI.section(tItem, "الإكسسوارات والأسلحة")
+	UI.dropdown(tItem, "اختر الإكسسوار", Accessories, S.accessory, function(v) S.accessory = v end)
+	UI.toggle(tItem, "فارم الإكسسوار", S.autoAccessory, function(v) S.autoAccessory = v end)
+	UI.dropdown(tItem, "اختر السلاح الناري", Guns, S.gun, function(v) S.gun = v end)
+	UI.toggle(tItem, "فارم السلاح الناري", S.autoGun, function(v) S.autoGun = v end)
+	UI.dropdown(tItem, "اختر غرضاً آخر", Swords, S.otherItem, function(v) S.otherItem = v end)
+	UI.toggle(tItem, "فارم الغرض الآخر", S.autoOther, function(v) S.autoOther = v end)
+	UI.section(tItem, "هاكي الملاحظة")
+	UI.toggle(tItem, "فارم هاكي الملاحظة تلقائياً", S.autoKen, function(v) S.autoKen = v end)
+	UI.toggle(tItem, "هاكي الملاحظة V2 تلقائياً", S.autoObsV2, function(v) S.autoObsV2 = v end)
+	UI.section(tItem, "أنماط القتال تلقائياً")
+	for _, st in ipairs({
+		{"سوبرهيومان", "BuySuperhuman"},
+		{"ديث ستيب", "BuyDeathStep"},
+		{"شاركمان كاراتيه", "BuySharkmanKarate"},
+		{"إلكتريك كلاو", "BuyElectricClaw"},
+		{"دراجون تالون", "BuyDragonTalon"},
+		{"غودهيومان", "BuyGodhuman"},
+		{"سانغوين آرت", "BuySanguineArt"},
+	}) do
+		local styleName, styleRemote = st[1], st[2]
+		UI.button(tItem, "شراء " .. styleName, function() comm(styleRemote) end)
+	end
+end
+
+-- 17. الماستري
+do
+	local tMastery = UI.tab("الماستري", "📈")
+	UI.section(tMastery, "فارم الماستري")
+	UI.dropdown(tMastery, "اختر الأداة", {"سيف", "سلاح ناري"}, S.masteryTool, function(v) S.masteryTool = v end)
+	UI.slider(tMastery, "نسبة الصحة لاستخدام المهارة %", 0, 100, S.masteryHealthPct, function(v) S.masteryHealthPct = v end)
+	UI.toggle(tMastery, "مهارة Z", S.masteryZ, function(v) S.masteryZ = v end)
+	UI.toggle(tMastery, "مهارة X", S.masteryX, function(v) S.masteryX = v end)
+	UI.toggle(tMastery, "مهارة C", S.masteryC, function(v) S.masteryC = v end)
+	UI.toggle(tMastery, "مهارة V", S.masteryV, function(v) S.masteryV = v end)
+	UI.toggle(tMastery, "مهارة F", S.masteryF, function(v) S.masteryF = v end)
+	UI.toggle(tMastery, "ماستري الفاكهة تلقائياً", S.autoMasteryFruit, function(v) S.autoMasteryFruit = v end)
+	UI.toggle(tMastery, "ماستري السلاح الناري تلقائياً", S.autoMasteryGun, function(v) S.autoMasteryGun = v end)
+	UI.toggle(tMastery, "ماستري كل السيوف تلقائياً", S.autoMasterySword, function(v) S.autoMasterySword = v end)
+end
+
+-- 18. العرق والبركان
+do
+	local tRace = UI.tab("العرق والبركان", "🌋")
+	UI.section(tRace, "الدوجو والدراكو")
+	UI.button(tRace, "الانتقال إلى معبد الدوجو", function()
+		goTo(Vector3.new(-6340, 400, -4800), S.tweenSpeed)
+	end)
+	UI.toggle(tRace, "مدرب الدوجو تلقائياً", S.autoDojo, function(v) S.autoDojo = v end)
+	UI.toggle(tRace, "صائد التنين تلقائياً", S.autoDragonHunter, function(v) S.autoDragonHunter = v end)
+	UI.toggle(tRace, "محاكمة دراكو تلقائياً", S.autoDracoTrial, function(v) S.autoDracoTrial = v end)
+
+	UI.section(tRace, "البركان والجزيرة القديمة")
+	UI.toggle(tRace, "تصنيع بركاني تلقائياً", S.autoVolcanoCraft, function(v) S.autoVolcanoCraft = v end)
+	UI.toggle(tRace, "تصنيع المغناطيس البركاني", S.autoVolcanicMagnet, function(v) S.autoVolcanicMagnet = v end)
+	UI.toggle(tRace, "إيجاد / قيادة جزيرة البركان", S.autoDriveVolcano, function(v) S.autoDriveVolcano = v end)
+	UI.toggle(tRace, "جمع عظام الديناصور", S.dinoBones, function(v) S.dinoBones = v end)
+	UI.toggle(tRace, "جمع بيض التنين", S.dragonEggs, function(v) S.dragonEggs = v end)
+	UI.toggle(tRace, "فارم الغولم (Golem)", S.autoGolem, function(v) S.autoGolem = v end)
+
+	UI.section(tRace, "جزيرة السراب")
+	UI.toggle(tRace, "إيجاد جزيرة السراب تلقائياً", S.mirage, function(v) S.mirage = v end)
+	UI.toggle(tRace, "جمع العتاد (Gear) تلقائياً", S.autoCollectGear, function(v) S.autoCollectGear = v end)
+
+	UI.section(tRace, "العرق V2 و V3")
+	UI.toggle(tRace, "إتمام العرق V2 تلقائياً", S.autoRaceV2, function(v) S.autoRaceV2 = v end)
+	UI.toggle(tRace, "تفعيل قدرة العرق V3 تلقائياً", S.autoRaceV3, function(v) S.autoRaceV3 = v end)
+
+	UI.section(tRace, "محاكمة العرق V4")
+	UI.toggle(tRace, "سحب الرافعة تلقائياً (Pull Lever)", S.autoPullLever, function(v) S.autoPullLever = v end)
+	UI.toggle(tRace, "تدريب V4 تلقائياً", S.autoTrialV4, function(v) S.autoTrialV4 = v end)
+	UI.button(tRace, "الانتقال إلى معبد الزمن", function()
+		goTo(Vector3.new(-7100, 890, -2600), S.tweenSpeed)
+	end)
+	UI.button(tRace, "الانتقال إلى الساعة القديمة", function()
+		goTo(Vector3.new(-2200, 550, -6400), S.tweenSpeed)
+	end)
 end
 
 -- ===================== الحلقات التلقائية =====================
@@ -2805,6 +3294,926 @@ task.spawn(function()
 	end
 end)
 
+-- ===================== فارم متقدم =====================
+-- فارم أقرب وحش
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.25)
+		if S.autoNearest and alive() and not S.autoLevel then
+			pcall(function()
+				local mob = findNearestEnemy()
+				if mob then
+					local hrp = mob:FindFirstChild("HumanoidRootPart")
+					if hrp then bringMobsAround(hrp.Position, nil, 300) end
+					attackMob(mob)
+				end
+			end)
+		end
+	end
+end)
+
+-- فارم وحش محدد
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.25)
+		if S.autoFarmMob and alive() and S.farmMob ~= "" then
+			pcall(function()
+				local mob = findMob(S.farmMob)
+				if mob then
+					local hrp = mob:FindFirstChild("HumanoidRootPart")
+					if hrp then bringMobsAround(hrp.Position, S.farmMob, 300) end
+					attackMob(mob)
+				end
+			end)
+		end
+	end
+end)
+
+-- فارم جزيرة محددة
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.3)
+		if S.autoFarmIsland and alive() and S.farmIsland ~= "" then
+			pcall(function()
+				local r = root()
+				local pos = nil
+				local base = Islands[SEA]
+				if base and base[S.farmIsland] then pos = vecOf(base[S.farmIsland]) end
+				if not pos then
+					local map = WS:FindFirstChild("Map")
+					local model = map and map:FindFirstChild(S.farmIsland, true)
+					if model then
+						if model:IsA("Model") then
+							local ok, cf = pcall(function() return model:GetBoundingBox() end)
+							if ok and cf then pos = cf.Position end
+						elseif model:IsA("BasePart") then
+							pos = model.Position
+						end
+					end
+				end
+				if not pos then return end
+				local mob = findNearestEnemy(pos, 4000)
+				if mob then
+					local hrp = mob:FindFirstChild("HumanoidRootPart")
+					if hrp then bringMobsAround(hrp.Position, nil, 300) end
+					attackMob(mob)
+				elseif (r.Position - pos).Magnitude > 120 then
+					goTo(pos + Vector3.new(0, 20, 0), S.tweenSpeed)
+				end
+			end)
+		end
+	end
+end)
+
+-- فارم التوت + تبديل السيرفر
+local lastBerry = 0
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.5)
+		if (S.autoBerry or S.berryHop) and alive() then
+			pcall(function()
+				local map = WS:FindFirstChild("Map")
+				local berry = findNearestByName({"berry"}, 6000, map or WS)
+				if berry then
+					goTo(berry.Position + Vector3.new(0, 3, 0), S.tweenSpeed)
+					touchPart(berry)
+					local prompt = berry:FindFirstChildWhichIsA("ProximityPrompt", true)
+					if prompt then firePrompt(prompt) end
+				elseif S.berryHop and os.clock() - lastBerry > S.hopDelay then
+					lastBerry = os.clock()
+					serverHop(true)
+				end
+			end)
+		end
+	end
+end)
+
+-- صائد النخبة مع تبديل السيرفر
+local lastEliteHop = 0
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(2)
+		if S.eliteHop and alive() then
+			pcall(function()
+				local found = false
+				local ef = enemyFolder()
+				if ef then
+					for _, m in ipairs(ef:GetChildren()) do
+						local n = m.Name:lower()
+						if n:find("elite", 1, true) or n:find("diablo", 1, true) or n:find("deandre", 1, true) or n:find("urban", 1, true) then
+							local h = m:FindFirstChildOfClass("Humanoid")
+							if h and h.Health > 0 then found = true break end
+						end
+					end
+				end
+				if not found and os.clock() - lastEliteHop > S.hopDelay then
+					lastEliteHop = os.clock()
+					comm("EliteHunter")
+					serverHop(true)
+				end
+			end)
+		end
+	end
+end)
+
+-- استدعاء / فارم ريب إندرا
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(1)
+		if S.autoIndra and alive() then
+			pcall(function() comm("Rip_indra", "Spawn") end)
+		end
+	end
+end)
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.3)
+		if S.autoKillIndra and alive() then
+			pcall(function()
+				local mob = findMob("rip_indra") or findMob("Indra")
+				if mob then
+					attackMob(mob)
+				else
+					local m2 = findNearestModelByName({"rip_indra", "indra"}, 8000, WS)
+					if m2 then
+						local hrp = m2:FindFirstChild("HumanoidRootPart") or m2:FindFirstChildWhichIsA("BasePart", true)
+						if hrp then goTo(hrp.Position + Vector3.new(0, 20, 0), S.tweenSpeed) end
+					end
+				end
+			end)
+		end
+	end
+end)
+
+-- استدعاء كيك برنس / فارم دوو كينج مع تبديل السيرفر
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(1)
+		if S.autoSummonCakePrince and alive() then
+			pcall(function() comm("CakePrince", "Spawn") end)
+		end
+	end
+end)
+local lastDoughHop = 0
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.3)
+		if S.doughKingHop and alive() then
+			pcall(function()
+				local boss = findMob("Dough King") or findMob("Cake Prince")
+				if boss then
+					attackMob(boss)
+				elseif os.clock() - lastDoughHop > S.hopDelay then
+					lastDoughHop = os.clock()
+					serverHop(true)
+				end
+			end)
+		end
+	end
+end)
+
+-- قبول مهام العظام + عظام عشوائية
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(1.5)
+		if S.acceptBoneQuest and alive() and not questVisible() then
+			pcall(function()
+				comm("StartQuest", "HauntedQuest1", 1)
+				task.wait(0.3)
+				comm("StartQuest", "HauntedQuest1", 2)
+			end)
+		end
+	end
+end)
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.3)
+		if S.autoRandomBone and alive() then
+			pcall(function()
+				local mobs = {"Reborn Skeleton", "Living Zombie", "Demonic Soul", "Posessed Mummy"}
+				local mob = nil
+				for _, n in ipairs(mobs) do
+					mob = findMob(n)
+					if mob then break end
+				end
+				if mob then
+					local hrp = mob:FindFirstChild("HumanoidRootPart")
+					if hrp then bringMobsAround(hrp.Position, nil, 320) end
+					attackMob(mob)
+				else
+					goTo(Vector3.new(-9505, 172, 6158), S.tweenSpeed)
+				end
+			end)
+		end
+	end
+end)
+
+-- استدعاء / فارم طاغية السماوات
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(1)
+		if S.autoSummonTyrant and alive() then
+			pcall(function() comm("Tyrant of the Skies", "Spawn") end)
+		end
+	end
+end)
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.3)
+		if S.autoTyrant and alive() then
+			pcall(function()
+				local mob = findMob("Tyrant")
+				if mob then
+					attackMob(mob)
+				else
+					local m2 = findNearestModelByName({"tyrant"}, 8000, WS)
+					if m2 then
+						local hrp = m2:FindFirstChild("HumanoidRootPart") or m2:FindFirstChildWhichIsA("BasePart", true)
+						if hrp then goTo(hrp.Position + Vector3.new(0, 20, 0), S.tweenSpeed) end
+					end
+				end
+			end)
+		end
+	end
+end)
+
+-- قبول مهام البوس تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(1.5)
+		if S.bossAcceptQuest and alive() and not questVisible() then
+			pcall(function() comm("StartQuest", "BossQuest", 1) end)
+		end
+	end
+end)
+
+-- ===================== إعدادات إضافية =====================
+-- مزامنة تعطيل الإشعارات
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.5)
+		noNotify = S.disableNotify
+	end
+end)
+
+-- تبديل سيرفر تلقائي مع البوت
+local lastAutoHop = 0
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(2)
+		if S.autoHop and alive() then
+			pcall(function()
+				if os.clock() - lastAutoHop > S.hopDelay then
+					lastAutoHop = os.clock()
+					serverHop(false)
+				end
+			end)
+		end
+	end
+end)
+
+-- تعيين نقطة الرسبون تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(5)
+		if S.autoSpawn and alive() then
+			pcall(function() comm("SetSpawnPoint") end)
+		end
+	end
+end)
+
+-- هاكي الدوران تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(1.5)
+		if S.autoSpinHaki and alive() then
+			pcall(function() comm("SpinHaki") end)
+		end
+	end
+end)
+
+-- الوضع الآمن
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.5)
+		if S.safeMode and alive() then
+			pcall(function()
+				if S.fastAttack then S.fastAttack = false end
+				if S.killAura then S.killAura = false end
+				if S.noclip then S.noclip = false end
+				if S.bringMobs then S.bringMobs = false end
+			end)
+		end
+	end
+end)
+
+-- إزالة تأثيرات الضرب
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(1)
+		if S.removeVFX then
+			pcall(function()
+				for _, d in ipairs(WS:GetDescendants()) do
+					if d:IsA("ParticleEmitter") or d:IsA("Trail") then
+						d.Enabled = false
+					end
+				end
+			end)
+		end
+	end
+end)
+
+-- ===================== الماستري =====================
+local lastMasterySkill = 0
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.3)
+		local anyMastery = S.autoMasteryFruit or S.autoMasteryGun or S.autoMasterySword
+		if anyMastery and alive() then
+			pcall(function()
+				local h = hum()
+				if not h then return end
+				local pct = h.MaxHealth > 0 and (h.Health / h.MaxHealth * 100) or 0
+				if pct <= S.masteryHealthPct then
+					equipWeapon()
+					buso()
+					local delay = math.max(0.3, S.skillDelay)
+					if os.clock() - lastMasterySkill > delay then
+						lastMasterySkill = os.clock()
+						if S.masteryZ then pressKey(Enum.KeyCode.Z) end
+						if S.masteryX then pressKey(Enum.KeyCode.X) end
+						if S.masteryC then pressKey(Enum.KeyCode.C) end
+						if S.masteryV then pressKey(Enum.KeyCode.V) end
+						if S.masteryF then pressKey(Enum.KeyCode.F) end
+					end
+				else
+					local mob = findNearestEnemy()
+					if mob then attackMob(mob) end
+				end
+			end)
+		end
+	end
+end)
+
+-- ===================== الصيد =====================
+-- شراء الصنارة تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.5)
+		if S.autoBuyRod and alive() and not getTool(S.fishRod) then
+			pcall(function() comm("Fishing", "BuyRod", S.fishRod) end)
+		end
+	end
+end)
+
+-- صيد تلقائي
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(1)
+		if S.autoFishing and alive() then
+			pcall(function()
+				equipTool(S.fishRod)
+				comm("Fishing", "Cast", S.fishBait)
+			end)
+		end
+	end
+end)
+
+-- اصطياد السمك تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.5)
+		if S.autoCatch and alive() then
+			pcall(function() comm("Fishing", "Catch") end)
+		end
+	end
+end)
+
+-- بيع السمك تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(3)
+		if S.autoSellFish and alive() then
+			pcall(function() comm("Fishing", "Sell") end)
+		end
+	end
+end)
+
+-- إكمال مهمة الصيد تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(1.5)
+		if S.autoCompleteFishQuest and alive() and not questVisible() then
+			pcall(function() comm("Fishing", "StartQuest") end)
+		end
+	end
+end)
+
+-- فتح الصناديق / الـ NPC تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.8)
+		if S.autoOpenChestNPC and alive() then
+			pcall(function()
+				local npc = findNPCByName("Fishman")
+				if npc then
+					local prompt = npc:FindFirstChildWhichIsA("ProximityPrompt", true)
+					if prompt then firePrompt(prompt) end
+				end
+				local chest = findNearestByName({"chest"}, 3000, WS)
+				if chest then
+					goTo(chest.Position + Vector3.new(0, 3, 0), S.tweenSpeed)
+					touchPart(chest)
+				end
+			end)
+		end
+	end
+end)
+
+-- ===================== المهام والأغراض =====================
+-- السيف الملعون المزدوج (CDK)
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.3)
+		if S.autoCDK and alive() and not getTool("Cursed Dual Katana") then
+			pcall(function()
+				local mob = findMob("rip_indra") or findMob("Indra") or findMob("Dough King") or findNearestEnemy()
+				if mob then attackMob(mob) end
+			end)
+		end
+	end
+end)
+
+-- الكاتانا الثلاثية الحقيقية (TTK)
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.3)
+		if S.autoTTK and alive() and not getTool("True Triple Katana") then
+			pcall(function()
+				local mob = findMob("rip_indra") or findNearestEnemy()
+				if mob then attackMob(mob) end
+			end)
+		end
+	end
+end)
+
+-- رينجوكو (Rengoku)
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.3)
+		if S.autoRengoku and alive() and not getTool("Rengoku") then
+			pcall(function()
+				local mob = findMob("Arctic Warrior") or findMob("Snow Lurker") or findNearestEnemy()
+				if mob then attackMob(mob) end
+			end)
+		end
+	end
+end)
+
+-- فارم الإكسسوار
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.3)
+		if S.autoAccessory and alive() and S.accessory ~= "" and not getTool(S.accessory) then
+			pcall(function()
+				local mob = findNearestEnemy()
+				if mob then attackMob(mob) end
+			end)
+		end
+	end
+end)
+
+-- فارم السلاح الناري
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.3)
+		if S.autoGun and alive() and S.gun ~= "" and not getTool(S.gun) then
+			pcall(function()
+				equipTool(S.gun)
+				local mob = findNearestEnemy()
+				if mob then attackMob(mob) end
+			end)
+		end
+	end
+end)
+
+-- فارم غرض آخر
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.3)
+		if S.autoOther and alive() and S.otherItem ~= "" and not getTool(S.otherItem) then
+			pcall(function()
+				equipTool(S.otherItem)
+				local mob = findNearestEnemy()
+				if mob then attackMob(mob) end
+			end)
+		end
+	end
+end)
+
+-- هاكي الملاحظة V2
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(1.5)
+		if S.autoObsV2 and alive() then
+			pcall(function() comm("ObservationV2", "Start") end)
+		end
+	end
+end)
+
+-- ===================== البحر الإضافي =====================
+-- ضغط W تلقائياً أثناء الإبحار
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.4)
+		if S.autoPressW and alive() and getBoat() then
+			pcall(function()
+				local VIM = game:GetService("VirtualInputManager")
+				VIM:SendKeyEvent(true, Enum.KeyCode.W, false, game)
+				task.wait(0.3)
+				VIM:SendKeyEvent(false, Enum.KeyCode.W, false, game)
+			end)
+		end
+	end
+end)
+
+-- شراء قارب تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(2)
+		if S.autoBuyBoat and alive() and not getBoat() then
+			pcall(function() comm("BoatDealer", "Buy") end)
+		end
+	end
+end)
+
+-- هجوم القرش تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.3)
+		if S.autoShark and alive() then
+			pcall(function()
+				local sf = seaFolder()
+				if not sf then return end
+				for _, m in ipairs(sf:GetChildren()) do
+					local n = m.Name:lower()
+					if n:find("shark", 1, true) then
+						local part = m:FindFirstChild("HumanoidRootPart") or m:FindFirstChildWhichIsA("BasePart", true)
+						if part then
+							goTo(part.Position + Vector3.new(0, 24, 0), 400)
+							local h = m:FindFirstChildOfClass("Humanoid")
+							if h and h.Health > 0 then
+								equipWeapon()
+								buso()
+								hitEnemies(part.Position, 140)
+								if S.fastAttack then clickAttack() end
+							end
+							return
+						end
+					end
+				end
+			end)
+		end
+	end
+end)
+
+-- تصنيع حدث البحر تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(2)
+		if S.autoSeaCraft and alive() and S.seaCraft ~= "" then
+			pcall(function() comm("SeaEventCraft", S.seaCraft) end)
+		end
+	end
+end)
+
+-- جمع جمرة اللازورد (Azure Ember)
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.8)
+		if S.autoAzureEmber and alive() then
+			pcall(function()
+				local part = findNearestByName({"azure ember", "ember"}, 8000, WS)
+				if part then
+					goTo(part.Position + Vector3.new(0, 4, 0), S.tweenSpeed)
+					touchPart(part)
+				end
+			end)
+		end
+	end
+end)
+
+-- البعد المتجمد (Frozen Dimension)
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(1)
+		if S.autoFrozenDim and alive() then
+			pcall(function()
+				local map = WS:FindFirstChild("Map")
+				local frozen = map and map:FindFirstChild("Frozen Dimension")
+				if frozen then
+					local part = frozen:IsA("BasePart") and frozen or frozen:FindFirstChildWhichIsA("BasePart", true)
+					if part then goTo(part.Position + Vector3.new(0, 20, 0), S.tweenSpeed) end
+				end
+			end)
+		end
+	end
+end)
+
+-- ===================== العرق والبركان =====================
+-- مدرب الدوجو تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.3)
+		if S.autoDojo and alive() then
+			pcall(function()
+				local mob = findMob("Dragon Hunter") or findMob("Dojo Trainer") or findNearestEnemy()
+				if mob then attackMob(mob) end
+			end)
+		end
+	end
+end)
+
+-- صائد التنين تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.3)
+		if S.autoDragonHunter and alive() then
+			pcall(function()
+				local mob = findMob("Dragon") or findNearestEnemy()
+				if mob then attackMob(mob) end
+			end)
+		end
+	end
+end)
+
+-- محاكمة دراكو تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(1)
+		if S.autoDracoTrial and alive() then
+			pcall(function() comm("DracoTrial", "Start") end)
+		end
+	end
+end)
+
+-- تصنيع بركاني تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(2)
+		if S.autoVolcanoCraft and alive() then
+			pcall(function() comm("VolcanoCraft") end)
+		end
+	end
+end)
+
+-- تصنيع المغناطيس البركاني
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(2)
+		if S.autoVolcanicMagnet and alive() then
+			pcall(function() comm("VolcanoCraft", "VolcanicMagnet") end)
+		end
+	end
+end)
+
+-- إيجاد / قيادة جزيرة البركان
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(1)
+		if S.autoDriveVolcano and alive() then
+			pcall(function()
+				local map = WS:FindFirstChild("Map")
+				local volcano = map and map:FindFirstChild("Volcano Island")
+				if volcano then
+					local part = volcano:IsA("BasePart") and volcano or volcano:FindFirstChildWhichIsA("BasePart", true)
+					if part then goTo(part.Position + Vector3.new(0, 30, 0), S.tweenSpeed) end
+				end
+			end)
+		end
+	end
+end)
+
+-- فارم الغولم (Golem)
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.3)
+		if S.autoGolem and alive() then
+			pcall(function()
+				local mob = findMob("Golem") or findNearestEnemy()
+				if mob then attackMob(mob) end
+			end)
+		end
+	end
+end)
+
+-- جمع العتاد (Gear) تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.8)
+		if S.autoCollectGear and alive() then
+			pcall(function()
+				local part = findNearestByName({"gear"}, 8000, WS)
+				if part then
+					goTo(part.Position + Vector3.new(0, 4, 0), S.tweenSpeed)
+					touchPart(part)
+				end
+			end)
+		end
+	end
+end)
+
+-- إتمام العرق V2 تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(2)
+		if S.autoRaceV2 and alive() then
+			pcall(function() comm("RaceV2", "Start") end)
+		end
+	end
+end)
+
+-- سحب الرافعة تلقائياً (V4)
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.5)
+		if S.autoPullLever and alive() then
+			pcall(function()
+				local lever = findNearestByName({"lever"}, 3000, WS)
+				if lever then
+					goTo(lever.Position + Vector3.new(0, 3, 0), S.tweenSpeed)
+					fireClickDetectors(lever.Parent or lever)
+				end
+			end)
+		end
+	end
+end)
+
+-- تدريب V4 تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.3)
+		if S.autoTrialV4 and alive() then
+			pcall(function()
+				local mob = findNearestEnemy()
+				if mob then attackMob(mob) end
+			end)
+		end
+	end
+end)
+
+-- ===================== غارة / لاو / دانجون =====================
+-- الانتقال للجزيرة التالية داخل الغارة
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(1)
+		if S.autoNextIsland and alive() and S.autoRaid then
+			pcall(function()
+				local r = root()
+				local ef = enemyFolder()
+				local any = false
+				if ef then
+					for _, m in ipairs(ef:GetChildren()) do
+						local h = m:FindFirstChildOfClass("Humanoid")
+						if h and h.Health > 0 then any = true break end
+					end
+				end
+				if not any then
+					local wo = WS:FindFirstChild("_WorldOrigin")
+					local loc = wo and wo:FindFirstChild("Locations")
+					if loc then
+						local furthest, maxD = nil, 0
+						for _, isl in ipairs(loc:GetChildren()) do
+							local part = isl:FindFirstChildWhichIsA("BasePart", true) or (isl:IsA("BasePart") and isl)
+							if part and isl.Name:find("Island", 1, true) then
+								local d = (part.Position - r.Position).Magnitude
+								if d > 80 and d < 3500 and d > maxD then
+									maxD = d
+									furthest = part.Position + Vector3.new(0, 35, 0)
+								end
+							end
+						end
+						if furthest then goTo(furthest, S.tweenSpeed) end
+					end
+				end
+			end)
+		end
+	end
+end)
+
+-- أخذ فاكهة من الغارة
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(1.5)
+		if S.raidGetFruit and alive() and S.autoRaid then
+			pcall(function() comm("Raid", "GetFruit") end)
+		end
+	end
+end)
+
+-- شراء مايكروشيب لاو / بدء / قتل
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(2)
+		if S.autoStartLaw and alive() then
+			pcall(function() comm("Law", "BuyChip") end)
+		end
+	end
+end)
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(2)
+		if S.autoLaw and alive() then
+			pcall(function() comm("Law", "Start") end)
+		end
+	end
+end)
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.3)
+		if S.autoKillLaw and alive() then
+			pcall(function()
+				local mob = findMob("Law")
+				if mob then
+					attackMob(mob)
+				else
+					local m2 = findNearestModelByName({"law"}, 8000, WS)
+					if m2 then
+						local hrp = m2:FindFirstChild("HumanoidRootPart") or m2:FindFirstChildWhichIsA("BasePart", true)
+						if hrp then goTo(hrp.Position + Vector3.new(0, 20, 0), S.tweenSpeed) end
+					end
+				end
+			end)
+		end
+	end
+end)
+
+-- دانجون تلقائي (TP أعلى/أسفل)
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.5)
+		if S.autoDungeon and alive() then
+			pcall(function()
+				local r = root()
+				local mob = findNearestEnemy(nil, 2000)
+				if mob then
+					attackMob(mob)
+				else
+					local up = findNearestByName({"up", "stair"}, 1500, WS)
+					if up then goTo(up.Position + Vector3.new(0, 4, 0), S.tweenSpeed) end
+				end
+			end)
+		end
+	end
+end)
+
+-- ===================== لاعب المهمة =====================
+-- قبول مهمة اللاعب تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(1.5)
+		if S.autoAcceptPlayerQuest and alive() and not questVisible() then
+			pcall(function() comm("PlayerQuest", "Accept") end)
+		end
+	end
+end)
+
+-- قتل اللاعب المستهدف للمهمة تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.3)
+		if S.autoKillPlayerQuest and alive() and S.questPlayer ~= "" then
+			pcall(function()
+				local p = Players:FindFirstChild(S.questPlayer)
+				if p and p.Character then
+					local hrp = p.Character:FindFirstChild("HumanoidRootPart")
+					local h = p.Character:FindFirstChildOfClass("Humanoid")
+					if hrp and h and h.Health > 0 then
+						goTo(hrp.Position + Vector3.new(0, 6, 0), 400)
+						equipWeapon()
+						buso()
+						clickAttack()
+					end
+				end
+			end)
+		end
+	end
+end)
+
+-- المنطقة الآمنة تلقائياً
+task.spawn(function()
+	while not STOP.stopped do
+		task.wait(0.5)
+		if S.autoSafeZone and alive() then
+			pcall(function()
+				local r = root()
+				local safe = findNearestByName({"safe zone", "safe"}, 4000, WS)
+				if safe then goTo(safe.Position + Vector3.new(0, 6, 0), S.tweenSpeed) end
+			end)
+		end
+	end
+end)
+
 -- ===================== الإسب (ESP) =====================
 local espTracked = {}
 local lastChestScan = 0
@@ -2954,6 +4363,77 @@ local function espTick()
 		end
 	end
 
+	if S.espIsland then
+		local map = WS:FindFirstChild("Map")
+		if map then
+			for _, ch in ipairs(map:GetChildren()) do
+				if ch:IsA("Model") or ch:IsA("BasePart") then
+					local pos = nil
+					if ch:IsA("BasePart") then
+						pos = ch.Position
+					else
+						local hrp = ch:FindFirstChild("HumanoidRootPart") or ch:FindFirstChildWhichIsA("BasePart", true)
+						if hrp then pos = hrp.Position end
+					end
+					if pos then handle(ch, pos, ch.Name, Color3.fromRGB(150, 220, 255)) end
+				end
+			end
+		end
+	end
+
+	if S.espSword then
+		for _, v in ipairs(WS:GetChildren()) do
+			if v:IsA("Tool") or v:IsA("Model") then
+				for _, n in ipairs(LegendarySwords) do
+					if v.Name:lower():find(n:lower(), 1, true) then
+						local h = v:FindFirstChild("Handle") or v:FindFirstChildWhichIsA("BasePart", true)
+						if h then handle(h, h.Position, v.Name, Color3.fromRGB(180, 120, 255)) end
+						break
+					end
+				end
+			end
+		end
+	end
+
+	if S.espMirage then
+		local map = WS:FindFirstChild("Map")
+		local mir = map and map:FindFirstChild("MysticIsland")
+		if mir then
+			local part = mir:FindFirstChildWhichIsA("BasePart", true) or (mir:IsA("BasePart") and mir)
+			if part then handle(part, part.Position, "جزيرة السراب", Color3.fromRGB(255, 120, 255)) end
+		end
+	end
+
+	if S.espGear then
+		for _, v in ipairs(WS:GetChildren()) do
+			if v:IsA("BasePart") and v.Name:lower():find("gear", 1, true) then
+				handle(v, v.Position, "عتاد", Color3.fromRGB(90, 255, 200))
+			end
+		end
+	end
+
+	if S.espSea then
+		local sf = seaFolder()
+		if sf then
+			for _, m in ipairs(sf:GetChildren()) do
+				local part = m:FindFirstChild("HumanoidRootPart") or m:FindFirstChildWhichIsA("BasePart", true)
+				if part then handle(part, part.Position, m.Name, Color3.fromRGB(80, 180, 255)) end
+			end
+		end
+	end
+
+	if S.espDealer then
+		local nf = WS:FindFirstChild("NPCs")
+		if nf then
+			for _, m in ipairs(nf:GetChildren()) do
+				if m:IsA("Model") and (m.Name:lower():find("dealer", 1, true) or m.Name:lower():find("advanced", 1, true)) then
+					local hrp = m:FindFirstChild("HumanoidRootPart")
+					if hrp then handle(hrp, hrp.Position, m.Name, Color3.fromRGB(255, 200, 100)) end
+				end
+			end
+		end
+	end
+
 	local toRemove = {}
 	for k in pairs(espTracked) do
 		if not used[k] then toRemove[#toRemove + 1] = k end
@@ -2964,7 +4444,7 @@ end
 task.spawn(function()
 	while not STOP.stopped do
 		task.wait(0.65)
-		local any = S.espPlayers or S.espEnemies or S.espBoss or S.espFruits or S.espChest or S.espNpcs or S.espFlowers or S.espBerries
+		local any = S.espPlayers or S.espEnemies or S.espBoss or S.espFruits or S.espChest or S.espNpcs or S.espFlowers or S.espBerries or S.espIsland or S.espSword or S.espMirage or S.espGear or S.espSea or S.espDealer
 		if any and alive() then
 			pcall(espTick)
 		elseif not any and next(espTracked) ~= nil then
