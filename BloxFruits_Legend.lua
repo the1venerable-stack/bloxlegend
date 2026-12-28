@@ -1,14 +1,12 @@
 --[[
-	⚔️ BLOX FRUITS LEGEND ULTRA 2026 — أسطورة الفواكه (الإصدار 7.0 مُعاد كتابته بالكامل)
+	⚔️ BLOX FRUITS LEGEND ULTRA 2026 — أسطورة الفواكه (الإصدار 8.0)
 	▶ متوافق مع تحديث بلوكس فروت 30 & 31 (ديسمبر 2026 — الكريسماس / فينوم / التنين / لفل 3000)
-	▶ إصلاحات شاملة 100%:
-	  • إعادة كتابة نظام التلفيل بالكامل: فصل إحداثيات الـ NPC عن إحداثيات الوحوش + بحث ديناميكي عن الـ NPC
-	  • تثبيت فوق الوحش مباشرة مع متابعة لحظية بدون تعليق أو توقف في أماكن بعيدة
-	  • أسرع نظام ضرب ممكن (Ultra Fast Attack) يعمل مع التلفيل والبوسات والغارات وبشكل مستقل
-	  • تفعيل تلقائي لبوابات البحار الثلاثة (Underwater City / Sky / Cursed Ship / Mansion / Castle / Hydra)
-	  • إصلاح تجميع الوحوش (Bring Mobs) عبر فحص المسافة وحقوق الشبكة بدون تجميد وهمي
-	  • إصلاح نظام البحث في الخريطة (O(1) BFS بدون حد 4000 الخاطئ) ليعمل الصيد/الصناديق/الهدايا/التوت/الآثار
-	  • إصلاح البوسات عبر فحص ReplicatedStorage + جدول إحداثيات كل البوسات للانتقال حتى مع StreamingEnabled
+	▶ تحديثات الإصدار 8.0:
+	  • نظام الموجة والقفل (Wave & Target Lock): يقتل كل بوت بالكامل واحداً واحداً ولا يرجع للي رسبن إلا بعد إنهاء الباقي
+	  • تجميع الوحوش (Bring Mobs) عبر زر واضح (مفعّل = يجمع الكل / مطفأ = يقتل واحد واحد بدون تجميع)
+	  • ضرب جميع البوتات المحيطة (Multi-Hit All) حتى 60 هدفاً في نفس الضربة بدون اقتصار على بوت واحد
+	  • نظام المهمة الذكي: يأخذ المهمة مرة واحدة فقط ويتحقق منها ولا يعيد أخذها أو يلغيها إلا بعد انتهائها أو تغيّر اللفل
+	  • ضبط سرعة الحركة والطيران على القيمة المثالية ضمن حدود اللعبة (Tween 300 / Walk 32 / Fly 150) مع حماية Anti-Rubberband
 --]]
 
 repeat task.wait() until game:IsLoaded()
@@ -43,15 +41,16 @@ local S = {
 	autoQuest = true,
 	farmMode = "فوق الوحش",
 	farmHeight = 14,
-	tweenSpeed = 350,
+	tweenSpeed = 300,
 	usePortals = true,
 	fastAttack = true,
 	fastDelay = 0.015,
+	hitAllMobs = true,
 	killAura = false,
-	auraRadius = 55,
+	auraRadius = 60,
 	auraPrediction = true,
 	bringMobs = true,
-	bringRadius = 260,
+	bringRadius = 280,
 	autoEquip = true,
 	weapon = "auto",
 	autoHaki = true,
@@ -123,13 +122,13 @@ local S = {
 	espSecrets = false,
 	espRange = 5000,
 	-- اللاعب
-	walkSpeed = 16,
+	walkSpeed = 32,
 	jumpPower = 50,
 	noclip = false,
 	infJump = false,
 	walkOnWater = false,
 	fly = false,
-	flySpeed = 120,
+	flySpeed = 150,
 	antiAfk = true,
 	spectate = "",
 	tpPlayer = "",
@@ -303,6 +302,18 @@ local Runtime = {
 	hoverPos = nil,
 	lookTarget = nil,
 	currentTargetMob = nil,
+	lastKilledPos = nil,
+	waveSet = setmetatable({}, {__mode = "k"}),
+	questState = {
+		id = nil,
+		index = nil,
+		mob = nil,
+		acceptedAt = 0,
+		goneSince = nil,
+		lastAttempt = 0,
+		failCount = 0,
+		bypassUntil = 0,
+	},
 	lastMobPos = nil,
 	lastMobName = "",
 	currentTask = "خامل",
@@ -349,6 +360,8 @@ connect(lp.CharacterAdded, function(newChar)
 	stopFarmHold()
 	stopFly()
 	Runtime.currentTargetMob = nil
+	Runtime.lastKilledPos = nil
+	table.clear(Runtime.waveSet)
 	task.spawn(function()
 		local h = newChar:WaitForChild("Humanoid", 10)
 		newChar:WaitForChild("HumanoidRootPart", 10)
@@ -644,7 +657,7 @@ local function goTo(target, speed, stopCheck)
 		return true
 	end
 
-	local function tweenSegment(segPos)
+	local function tweenSegment(segPos, overrideSpeed, retried)
 		local cr = root()
 		local ch = hum()
 		if not cr then return false end
@@ -658,7 +671,7 @@ local function goTo(target, speed, stopCheck)
 		Runtime.isMoving = true
 		if ch then pcall(function() ch.PlatformStand = true end) end
 
-		local spd = math.max(80, speed or S.tweenSpeed or 350)
+		local spd = math.clamp(overrideSpeed or speed or S.tweenSpeed or 300, 80, 350)
 		local dur = math.max(0.03, segDist / spd)
 		local targetCF = CFrame.new(segPos) * (cr.CFrame - cr.CFrame.Position)
 		local t = TweenService:Create(cr, TweenInfo.new(dur, Enum.EasingStyle.Linear), {CFrame = targetCF})
@@ -668,6 +681,8 @@ local function goTo(target, speed, stopCheck)
 		local conn = t.Completed:Connect(function() finished = true end)
 		t:Play()
 		local startTime = os.clock()
+		local bestDist = segDist
+		local rubberbanded = false
 		while not finished do
 			if STOP.stopped or not alive() or (stopCheck and stopCheck()) or (os.clock() - startTime > dur + 3.5) then
 				pcall(function() t:Cancel() end)
@@ -680,6 +695,14 @@ local function goTo(target, speed, stopCheck)
 			end
 			local curR = root()
 			if curR then
+				local curDist = (segPos - curR.Position).Magnitude
+				if curDist < bestDist then
+					bestDist = curDist
+				elseif curDist > bestDist + 140 then
+					rubberbanded = true
+					pcall(function() t:Cancel() end)
+					break
+				end
 				curR.AssemblyLinearVelocity = Vector3.zero
 				curR.AssemblyAngularVelocity = Vector3.zero
 			end
@@ -688,9 +711,13 @@ local function goTo(target, speed, stopCheck)
 		if conn then conn:Disconnect() end
 		if Runtime.activeTween == t then Runtime.activeTween = nil end
 		Runtime.isMoving = false
+		if rubberbanded and not retried and not STOP.stopped and alive() and (not stopCheck or not stopCheck()) then
+			task.wait(0.15)
+			return tweenSegment(segPos, math.max(180, math.min(250, spd * 0.8)), true)
+		end
 		local nh = hum()
 		if nh and not Runtime.isFarmingHover then pcall(function() nh.PlatformStand = false end) end
-		return true
+		return not rubberbanded
 	end
 
 	-- للمسافات الطويلة فوق البحر فقط، نحلق بارتفاع آمن ثم نهبط عمودياً فوق الهدف
@@ -711,13 +738,13 @@ local function tpTo(target)
 	tryPortalShortcut(pos)
 	r = root()
 	if not r then return end
-	if (pos - r.Position).Magnitude <= 350 then
+	if (pos - r.Position).Magnitude <= 320 then
 		pcall(function()
 			r.AssemblyLinearVelocity = Vector3.zero
 			r.CFrame = CFrame.new(pos) * (r.CFrame - r.CFrame.Position)
 		end)
 	else
-		goTo(pos, math.max(380, S.tweenSpeed))
+		goTo(pos, math.clamp(S.tweenSpeed or 300, 250, 320))
 	end
 end
 
@@ -830,7 +857,7 @@ local function buso()
 	end
 end
 
--- محرك الضرب الأسرع على الإطلاق (RegisterAttack + RegisterHit)
+-- محرك الضرب الأسرع على الإطلاق (يضرب جميع البوتات المحيطة دفعة واحدة)
 local lastRemoteHit = 0
 local function hitFolderTargets(folder, centerPos, radius, namePrefix)
 	local RegisterAttack, RegisterHit = resolveNetRemotes()
@@ -842,21 +869,21 @@ local function hitFolderTargets(folder, centerPos, radius, namePrefix)
 	local center = centerPos or r.Position
 	local rad = radius or 95
 	local hits, primary, closest = {}, nil, math.huge
-	local lowPrefix = namePrefix and namePrefix:lower() or nil
+	local lowPrefix = (not S.hitAllMobs and namePrefix and namePrefix ~= "") and namePrefix:lower() or nil
 	for _, m in ipairs(folder:GetChildren()) do
 		if m:IsA("Model") and (not lowPrefix or m.Name:lower():find(lowPrefix, 1, true)) then
 			local h = m:FindFirstChildOfClass("Humanoid")
-			local hrp = m:FindFirstChild("HumanoidRootPart") or m:FindFirstChildWhichIsA("BasePart", true)
-			if hrp and (not h or h.Health > 0) then
-				local d = (hrp.Position - center).Magnitude
-				local playerDist = (hrp.Position - r.Position).Magnitude
+			local hitPart = m:FindFirstChild("HumanoidRootPart") or m:FindFirstChild("Head") or m:FindFirstChildWhichIsA("BasePart", true)
+			if hitPart and (not h or h.Health > 0) then
+				local d = (hitPart.Position - center).Magnitude
+				local playerDist = (hitPart.Position - r.Position).Magnitude
 				if d <= rad and playerDist <= 95 then
 					if d < closest then
 						closest = d
-						primary = m:FindFirstChild("Head") or hrp
+						primary = hitPart
 					end
-					hits[#hits + 1] = {m, hrp}
-					if #hits >= 15 then break end
+					hits[#hits + 1] = {m, hitPart}
+					if #hits >= 60 then break end
 				end
 			end
 		end
@@ -1018,14 +1045,14 @@ local function findNearestEnemy(refPos, maxDist)
 	return best
 end
 
--- تجميع الوحوش الحقيقي (يعمل فقط عندما تكون قريباً لضمان ملكية الشبكة وعدم إعادة ضبط دم الوحش)
+-- تجميع الوحوش الحقيقي (يعمل فقط عند تفعيل الزر وعند القرب لضمان ملكية الشبكة وعدم إعادة ضبط دم الوحش)
 local function bringMobsAround(targetPos, nameFilter, radius)
 	if not S.bringMobs or S.safeMode or not targetPos then return end
 	local r = root()
 	if not r or (r.Position - targetPos).Magnitude > 140 then return end
 	local ef = enemyFolder()
 	if not ef then return end
-	local rad = math.min(280, radius or S.bringRadius or 260)
+	local rad = math.min(350, radius or S.bringRadius or 280)
 	local lowFilter = nameFilter and nameFilter:lower() or nil
 	pcall(function()
 		if type(sethiddenproperty) == "function" then
@@ -1035,13 +1062,13 @@ local function bringMobsAround(targetPos, nameFilter, radius)
 	end)
 	local count = 0
 	for _, m in ipairs(ef:GetChildren()) do
-		if count >= 15 then break end
+		if count >= 50 then break end
 		if m:IsA("Model") and not isBossModel(m) and (not lowFilter or m.Name:lower():find(lowFilter, 1, true)) then
 			local hrp = m:FindFirstChild("HumanoidRootPart")
 			local h = m:FindFirstChildOfClass("Humanoid")
 			if hrp and h and h.Health > 0 then
 				local d = (hrp.Position - targetPos).Magnitude
-				if d <= rad and d > 3 then
+				if d <= rad and d > 2.5 then
 					count = count + 1
 					pcall(function()
 						hrp.CanCollide = false
@@ -1074,12 +1101,13 @@ local function performAttack(centerPos, radius, nameFilter)
 		clickAttack()
 		return
 	end
-	if not hitEnemies(centerPos, radius or 95, nameFilter) then
+	local filter = S.hitAllMobs and nil or nameFilter
+	if not hitEnemies(centerPos, radius or 95, filter) then
 		clickAttack()
 	end
 end
 
--- الهجوم مع التثبيت السلس فوق الوحش بدون انقطاع أو توقف بعيداً
+-- الهجوم مع التثبيت السلس فوق الوحش وقفل الهدف حتى يموت (طيران سلس إذا المسافة > 28)
 local function attackMob(mob, customOffsetY, stopCheck)
 	if not mob or not mob.Parent then return end
 	local hrp = mob:FindFirstChild("HumanoidRootPart")
@@ -1093,7 +1121,7 @@ local function attackMob(mob, customOffsetY, stopCheck)
 	local targetPos = hrp.Position + offset
 	local dist = (r.Position - targetPos).Magnitude
 
-	if dist > 65 then
+	if dist > 28 then
 		Runtime.isFarmingHover = false
 		goTo(targetPos, S.tweenSpeed, function()
 			if stopCheck and stopCheck() then return true end
@@ -1101,7 +1129,7 @@ local function attackMob(mob, customOffsetY, stopCheck)
 			local chrp = mob:FindFirstChild("HumanoidRootPart")
 			if not mob.Parent or not ch or ch.Health <= 0 or not chrp then return true end
 			local cr = root()
-			return cr and (cr.Position - (chrp.Position + offset)).Magnitude <= 55
+			return cr and (cr.Position - (chrp.Position + offset)).Magnitude <= 22
 		end)
 		if stopCheck and stopCheck() then stopFarmHold(); return end
 		if not mob.Parent or h.Health <= 0 then return end
@@ -1114,7 +1142,7 @@ local function attackMob(mob, customOffsetY, stopCheck)
 	Runtime.lookTarget = curHrp.Position
 	Runtime.isFarmingHover = true
 
-	performAttack(curHrp.Position, 100, mob.Name)
+	performAttack(curHrp.Position, 95, mob.Name)
 end
 
 local function touchPart(part, useTweenFallback)
@@ -1763,7 +1791,7 @@ do
 		BackgroundTransparency = 1,
 		Position = UDim2.new(0, 76, 0, 0),
 		Size = UDim2.new(1, -86, 1, 0),
-		Text = "⚔️ أسطورة الفواكه — Blox Fruits Legend Ultra 7.0",
+		Text = "⚔️ أسطورة الفواكه — Blox Fruits Legend Ultra 8.0",
 		Font = Enum.Font.GothamBold,
 		TextSize = 15,
 		TextColor3 = COL.gold2,
@@ -2277,6 +2305,8 @@ local UIx = {}
 local function stopFarmState()
 	cancelMove()
 	Runtime.currentTargetMob = nil
+	Runtime.lastKilledPos = nil
+	table.clear(Runtime.waveSet)
 	if not anyHoverFarmActive() then
 		stopFarmHold()
 	end
@@ -2455,13 +2485,15 @@ do
 	UIx.questLabel = UI.label(tFarm, "المهمة: —", UI.COL.gold)
 	UI.dropdown(tFarm, "وضع التلفيل", {"فوق الوحش", "تحت الوحش", "خلف الوحش"}, S.farmMode, function(v) S.farmMode = v end, "farmMode")
 	UI.slider(tFarm, "المسافة/الارتفاع عن الوحش", 6, 40, S.farmHeight, function(v) S.farmHeight = v end, "farmHeight")
-	UI.slider(tFarm, "سرعة الطيران للمهام والوحوش", 150, 450, S.tweenSpeed, function(v) S.tweenSpeed = v end, "tweenSpeed")
+	UI.slider(tFarm, "سرعة الطيران للمهام والوحوش (المثالية: 300)", 100, 350, S.tweenSpeed, function(v) S.tweenSpeed = v end, "tweenSpeed")
+	UI.label(tFarm, "ضمن حدود اللعبة بدون تقطيع/ارتداد: 280 إلى 320 (الافتراضي 300).", UI.COL.muted)
 	UI.toggle(tFarm, "استخدام بوابات البحار لتسريع السفر", S.usePortals, function(v) S.usePortals = v end, "usePortals")
-	UI.toggle(tFarm, "تجميع الوحوش تلقائياً (Bring Mobs)", S.bringMobs, function(v) S.bringMobs = v end, "bringMobs")
-	UI.slider(tFarm, "مدى تجميع الوحوش", 100, 400, S.bringRadius, function(v) S.bringRadius = v end, "bringRadius")
+	UI.toggle(tFarm, "تجميع الوحوش تلقائياً (Bring Mobs — أطفئه للقتل فردي)", S.bringMobs, function(v) S.bringMobs = v end, "bringMobs")
+	UI.slider(tFarm, "مدى تجميع الوحوش", 100, 350, S.bringRadius, function(v) S.bringRadius = v end, "bringRadius")
 
 	UI.section(tFarm, "القتال السريع والهالة")
 	UI.toggle(tFarm, "ضرب خارق فائق السرعة (Fast Attack)", S.fastAttack, function(v) S.fastAttack = v end, "fastAttack")
+	UI.toggle(tFarm, "ضرب جميع البوتات المحيطة (Multi-Hit All)", S.hitAllMobs, function(v) S.hitAllMobs = v end, "hitAllMobs")
 	UI.slider(tFarm, "سرعة الضرب (ثانية)", 0.01, 0.5, S.fastDelay, function(v) S.fastDelay = v end, "fastDelay")
 	UI.toggle(tFarm, "هالة القتل (Kill Aura)", S.killAura, function(v) S.killAura = v end, "killAura")
 	UI.slider(tFarm, "مدى الهالة", 10, 95, S.auraRadius, function(v) S.auraRadius = v end, "auraRadius")
@@ -2816,7 +2848,7 @@ do
 	end, "seaAttack")
 	UI.toggle(tSea, "ركوب القارب تلقائياً (Press F)", S.pressF, function(v) S.pressF = v end, "pressF")
 	UI.toggle(tSea, "إبحار القارب تلقائياً", S.autoSail, function(v) S.autoSail = v end, "autoSail")
-	UI.slider(tSea, "سرعة القارب", 100, 700, S.shipSpeed, function(v) S.shipSpeed = v end, "shipSpeed")
+	UI.slider(tSea, "سرعة القارب", 100, 450, S.shipSpeed, function(v) S.shipSpeed = v end, "shipSpeed")
 	UI.toggle(tSea, "نو كليب القارب (No Clip Ship)", S.shipNoclip, function(v) S.shipNoclip = v end, "shipNoclip")
 
 	UI.section(tSea, "إبحار متقدم")
@@ -2903,7 +2935,7 @@ end
 do
 	local tPlayer = UI.tab("اللاعب", "🥊")
 	UI.section(tPlayer, "الحركة")
-	UI.slider(tPlayer, "سرعة المشي", 16, 300, S.walkSpeed, function(v)
+	UI.slider(tPlayer, "سرعة المشي", 16, 120, S.walkSpeed, function(v)
 		S.walkSpeed = v
 		local h = hum()
 		if h and not getBoat() then h.WalkSpeed = v end
@@ -2917,7 +2949,7 @@ do
 	UI.toggle(tPlayer, "قفز لا نهائي", S.infJump, function(v) S.infJump = v end, "infJump")
 	UI.toggle(tPlayer, "المشي على الماء (Walk on Water)", S.walkOnWater, function(v) S.walkOnWater = v end, "walkOnWater")
 	UI.toggle(tPlayer, "طيران (Fly)", S.fly, function(v) S.fly = v end, "fly")
-	UI.slider(tPlayer, "سرعة الطيران", 40, 400, S.flySpeed, function(v) S.flySpeed = v end, "flySpeed")
+	UI.slider(tPlayer, "سرعة الطيران", 40, 250, S.flySpeed, function(v) S.flySpeed = v end, "flySpeed")
 	UI.toggle(tPlayer, "مضاد الخمول (Anti AFK)", S.antiAfk, function(v) S.antiAfk = v end, "antiAfk")
 
 	UI.section(tPlayer, "لاعبون و PvP")
@@ -3226,15 +3258,15 @@ do
 	UI.section(tSet, "الحفظ والتحميل وإدارة السكربت")
 	UI.button(tSet, "حفظ الإعدادات", function()
 		if type(writefile) == "function" then
-			local ok = pcall(function() writefile("BFLegend_Config_v7.json", HttpService:JSONEncode(S)) end)
+			local ok = pcall(function() writefile("BFLegend_Config_v8.json", HttpService:JSONEncode(S)) end)
 			if ok then toast("Blox Fruits Legend Pro", "تم حفظ الإعدادات ✅") end
 		else
 			toast("Blox Fruits Legend Pro", "الحفظ غير متاح في هذا المنفذ")
 		end
 	end)
 	UI.button(tSet, "تحميل الإعدادات", function()
-		if type(readfile) == "function" and type(isfile) == "function" and isfile("BFLegend_Config_v7.json") then
-			local ok, data = pcall(function() return HttpService:JSONDecode(readfile("BFLegend_Config_v7.json")) end)
+		if type(readfile) == "function" and type(isfile) == "function" and isfile("BFLegend_Config_v8.json") then
+			local ok, data = pcall(function() return HttpService:JSONDecode(readfile("BFLegend_Config_v8.json")) end)
 			if ok and type(data) == "table" then
 				for k, v in pairs(data) do
 					if S[k] ~= nil and type(S[k]) == type(v) then S[k] = v end
@@ -3258,7 +3290,7 @@ do
 		if genv.__BFLegendStop then genv.__BFLegendStop() end
 	end)
 	UI.label(tSet, "اضغط زر BF العائم (أو RightControl) لإعادة فتح القائمة.", UI.COL.muted)
-	UI.label(tSet, "الإصدار: Legend Ultra 7.0 • إعادة كتابة وإصلاح شامل 100%", UI.COL.gold)
+	UI.label(tSet, "الإصدار: Legend Ultra 8.0 • موجة وقفل الهدف + ضرب الكل + سرعة مثالية", UI.COL.gold)
 end
 
 -- 15. الصيد
@@ -3476,11 +3508,103 @@ connect(RunService.Heartbeat, function()
 end)
 
 -- ===================== دوال المهام والأحداث =====================
-local lastQuestStart = 0
-local questGoneSince = nil
-local questFailCount = 0
-local questBypassUntil = 0
 local spawnPatrolIdx = 0
+
+local function normalizeQuestText(s)
+	s = tostring(s or ""):lower()
+	s = s:gsub("posessed", "possessed")
+	s = s:gsub("[^%w%s]", " ")
+	s = s:gsub("%s+", " ")
+	return s
+end
+
+local function questTitleMatches(title, mobName)
+	local nt = normalizeQuestText(title)
+	local nm = normalizeQuestText(mobName)
+	if nt == "" or nm == "" then return true end
+	if nt:find(nm, 1, true) then return true end
+	local singular = nm:gsub("ies$", "y"):gsub("es$", ""):gsub("s$", "")
+	if #singular >= 3 and nt:find(singular, 1, true) then return true end
+	local matchedAll = true
+	local wordCount = 0
+	for w in string.gmatch(nm, "%S+") do
+		if #w >= 3 then
+			wordCount = wordCount + 1
+			local ws = w:gsub("ies$", "y"):gsub("es$", ""):gsub("s$", "")
+			if not nt:find(ws, 1, true) then
+				matchedAll = false
+				break
+			end
+		end
+	end
+	return wordCount > 0 and matchedAll
+end
+
+local function isMobAliveMatching(m, mobName)
+	if not m or not m.Parent or not m:IsA("Model") then return false end
+	local mh = m:FindFirstChildOfClass("Humanoid")
+	local mhrp = m:FindFirstChild("HumanoidRootPart")
+	if not mh or mh.Health <= 0 or not mhrp then return false end
+	return exactMobMatch(m.Name, mobName)
+end
+
+local function collectAliveMatchingMobs(mobName, refPos, maxDist)
+	local ef = enemyFolder()
+	if not ef then return {} end
+	local out = {}
+	for _, m in ipairs(ef:GetChildren()) do
+		if m:IsA("Model") and exactMobMatch(m.Name, mobName) then
+			local mh = m:FindFirstChildOfClass("Humanoid")
+			local mhrp = m:FindFirstChild("HumanoidRootPart")
+			if mh and mh.Health > 0 and mhrp then
+				local d = refPos and (mhrp.Position - refPos).Magnitude or 0
+				if not maxDist or d <= maxDist then
+					out[#out + 1] = {model = m, hrp = mhrp, dist = d}
+				end
+			end
+		end
+	end
+	return out
+end
+
+local function pickWaveMob(mobName, qAnchor, preferPos)
+	-- أولوية 1: إكمال الوحوش المتبقية من نفس الموجة الحالية قبل الرجوع للي رسبنوا
+	local bestWave, bestWaveDist = nil, math.huge
+	local deadKeys = {}
+	for m in pairs(Runtime.waveSet) do
+		if isMobAliveMatching(m, mobName) then
+			local mhrp = m:FindFirstChild("HumanoidRootPart")
+			local d = preferPos and (mhrp.Position - preferPos).Magnitude or 0
+			if d < bestWaveDist then
+				bestWaveDist = d
+				bestWave = m
+			end
+		else
+			deadKeys[#deadKeys + 1] = m
+		end
+	end
+	for _, k in ipairs(deadKeys) do Runtime.waveSet[k] = nil end
+	if bestWave then return bestWave end
+
+	-- أولوية 2: عند انتهاء الموجة الحالية، تحميل جميع الوحوش الحية (بمن فيها الي رسبنوا) كموجة جديدة
+	local aliveNow = collectAliveMatchingMobs(mobName, qAnchor, 4500)
+	if #aliveNow == 0 then
+		aliveNow = collectAliveMatchingMobs(mobName, preferPos, 4500)
+	end
+	if #aliveNow == 0 then return nil end
+
+	table.clear(Runtime.waveSet)
+	local bestNew, bestNewDist = nil, math.huge
+	for _, entry in ipairs(aliveNow) do
+		Runtime.waveSet[entry.model] = true
+		local d = preferPos and (entry.hrp.Position - preferPos).Magnitude or entry.dist
+		if d < bestNewDist then
+			bestNewDist = d
+			bestNew = entry.model
+		end
+	end
+	return bestNew
+end
 
 local function stepAutoLevel()
 	local r = root()
@@ -3488,82 +3612,118 @@ local function stepAutoLevel()
 	local lv = lvl()
 	local q = questFor(lv)
 	if not q then return false end
+	local qs = Runtime.questState
 
 	if Runtime.lastMobName ~= q.mob then
 		Runtime.lastMobName = q.mob
 		Runtime.lastMobPos = nil
+		Runtime.lastKilledPos = nil
 		Runtime.currentTargetMob = nil
+		table.clear(Runtime.waveSet)
 		spawnPatrolIdx = 0
-		questFailCount = 0
-		questBypassUntil = 0
+		qs.failCount = 0
+		qs.bypassUntil = 0
+		qs.goneSince = nil
 	end
 
-	-- 1. أخذ المهمة من الـ NPC الفعلي (مع Fail-Safe يمنع التوقف الأبدي)
-	if S.autoQuest and not questVisible() and os.clock() > questBypassUntil then
+	local vis = questVisible()
+
+	-- 1. أخذ المهمة مرة واحدة فقط (تأكيد الاستلام + منع التكرار بسبب وميض الواجهة)
+	if S.autoQuest and not vis and os.clock() > qs.bypassUntil then
 		stopFarmHold()
-		if not questGoneSince then questGoneSince = os.clock() end
-		if os.clock() - questGoneSince > 0.25 and os.clock() - lastQuestStart > 1.4 then
+		if not qs.goneSince then qs.goneSince = os.clock() end
+		-- انتظار 0.85 ثانية للتأكد أن المهمة فعلاً انتهت وليس مجرد وميض لحظي بالواجهة
+		if os.clock() - qs.goneSince >= 0.85 and os.clock() - qs.lastAttempt >= 2.2 then
 			local npcTarget = vecOf(q.npcPos or q.mobPos)
 			if npcTarget then
 				if (npcTarget - r.Position).Magnitude > 20 then
-					if not goTo(npcTarget, S.tweenSpeed, function() return not S.autoLevel or not S.autoQuest end) then
+					if not goTo(npcTarget, S.tweenSpeed, function() return not S.autoLevel or not S.autoQuest or questVisible() end) then
 						return true
 					end
 				end
+				if questVisible() then
+					qs.goneSince = nil
+					qs.failCount = 0
+					return true
+				end
 				local streamedNpc = findNearestQuestNPC(npcTarget, 180)
 				if streamedNpc and (streamedNpc - r.Position).Magnitude > 8 then
-					goTo(streamedNpc + Vector3.new(0, 3, 0), S.tweenSpeed, function() return not S.autoLevel or not S.autoQuest end)
+					goTo(streamedNpc + Vector3.new(0, 3, 0), S.tweenSpeed, function() return not S.autoLevel or not S.autoQuest or questVisible() end)
 				end
 			end
 			if S.autoLevel and S.autoQuest and not questVisible() then
-				lastQuestStart = os.clock()
+				qs.lastAttempt = os.clock()
 				comm("StartQuest", q.id, q.index)
-				task.wait(0.22)
-				if not questVisible() then
-					questFailCount = questFailCount + 1
-					if questFailCount >= 3 then
-						-- بدل التعليق الأبدي عند الـ NPC، يذهب للوحوش 10 ثوانٍ ثم يعيد المحاولة
-						questBypassUntil = os.clock() + 10
-						questFailCount = 0
+				local waitStart = os.clock()
+				local accepted = false
+				while os.clock() - waitStart < 0.9 do
+					if not S.autoLevel or not S.autoQuest then return true end
+					if questVisible() then
+						accepted = true
+						break
 					end
+					task.wait(0.05)
+				end
+				if accepted then
+					qs.id = q.id
+					qs.index = q.index
+					qs.mob = q.mob
+					qs.acceptedAt = os.clock()
+					qs.goneSince = nil
+					qs.failCount = 0
 				else
-					questFailCount = 0
+					qs.failCount = qs.failCount + 1
+					if qs.failCount >= 2 then
+						-- بدل التعليق عند الـ NPC إذا تحرك موقعه بتحديث، يلفّل 15 ثانية ثم يحاول مجدداً
+						qs.bypassUntil = os.clock() + 15
+						qs.failCount = 0
+					end
 				end
 			end
 		end
 		return true
 	end
 
-	questGoneSince = nil
-	if questVisible() then questFailCount = 0 end
+	if vis then
+		qs.goneSince = nil
+		qs.failCount = 0
+		if not qs.id then
+			qs.id = q.id
+			qs.index = q.index
+			qs.mob = q.mob
+			if qs.acceptedAt == 0 then qs.acceptedAt = os.clock() end
+		end
+	end
 
-	-- 2. إلغاء المهمة الخاطئة
-	if S.autoQuest and questVisible() then
+	-- 2. إلغاء المهمة فقط إذا تغير مستوى اللاعب ولم تعد تطابق المطلوب (وبعد 2.5 ثانية من استلامها)
+	if S.autoQuest and vis and os.clock() - qs.acceptedAt > 2.5 then
 		local title = questTitleText()
-		if title ~= "" and not title:lower():find(q.mob:lower(), 1, true) then
+		local wrongBracket = (qs.id ~= nil and (qs.id ~= q.id or qs.index ~= q.index))
+		if title ~= "" and not questTitleMatches(title, q.mob) and (wrongBracket or os.clock() - qs.lastAttempt > 3.0) then
 			stopFarmHold()
-			if os.clock() - lastQuestStart > 1.4 then
-				lastQuestStart = os.clock()
-				comm("AbandonQuest")
-			end
+			qs.lastAttempt = os.clock()
+			comm("AbandonQuest")
+			qs.id = nil
+			qs.index = nil
+			qs.mob = nil
+			qs.acceptedAt = 0
+			qs.goneSince = os.clock() - 0.85
+			task.wait(0.2)
 			return true
 		end
 	end
 
-	-- 3. متابعة نفس الوحش حتى يموت تماماً أو إيجاد أقرب وحش
+	-- 3. قفل الهدف الحالي حتى يموت تماماً (لا ينتقل لمن رسبن إلا بعد قتل الهدف والموجة الحالية)
 	local qAnchor = vecOf(q.mobPos or q.npcPos)
 	local mob = Runtime.currentTargetMob
-	if mob then
-		local mh = mob:FindFirstChildOfClass("Humanoid")
-		local mhrp = mob:FindFirstChild("HumanoidRootPart")
-		if not mob.Parent or not mh or mh.Health <= 0 or not mhrp or not exactMobMatch(mob.Name, q.mob) then
-			mob = nil
-			Runtime.currentTargetMob = nil
-		end
+	if mob and not isMobAliveMatching(mob, q.mob) then
+		if Runtime.lastMobPos then Runtime.lastKilledPos = Runtime.lastMobPos end
+		Runtime.waveSet[mob] = nil
+		mob = nil
+		Runtime.currentTargetMob = nil
 	end
 	if not mob then
-		mob = findMob(q.mob, Runtime.lastMobPos or qAnchor, 4500, true)
-			or findMob(q.mob, r.Position, 4500, false)
+		mob = pickWaveMob(q.mob, qAnchor, Runtime.lastKilledPos or r.Position)
 		Runtime.currentTargetMob = mob
 	end
 
@@ -3572,20 +3732,22 @@ local function stepAutoLevel()
 		local h = mob:FindFirstChildOfClass("Humanoid")
 		if hrp and h and h.Health > 0 then
 			Runtime.lastMobPos = hrp.Position
-			bringMobsAround(hrp.Position, q.mob, S.bringRadius)
+			if S.bringMobs then
+				bringMobsAround(hrp.Position, q.mob, S.bringRadius)
+			end
 			attackMob(mob, nil, function() return not S.autoLevel end)
 			return true
 		end
 	end
 
-	-- 4. إذا لم يُوجد وحش حي، الانتقال فوق منطقة الوحوش + دورية بين نقاط الرسبون
+	-- 4. إذا لم يُوجد أي وحش حي في الموجة أو الرسبون، الانتظار/الدورية فوق نقاط الرسبون
 	local spawns = findAllEnemySpawns(q.mob, qAnchor, 3000)
 	local waitAnchor = nil
 	if #spawns > 0 then
 		spawnPatrolIdx = (spawnPatrolIdx % #spawns) + 1
 		waitAnchor = spawns[spawnPatrolIdx]
 	else
-		waitAnchor = Runtime.lastMobPos or findEnemySpawnPos(q.mob, qAnchor, 3000) or qAnchor
+		waitAnchor = Runtime.lastKilledPos or Runtime.lastMobPos or findEnemySpawnPos(q.mob, qAnchor, 3000) or qAnchor
 	end
 
 	if waitAnchor then
@@ -3593,7 +3755,7 @@ local function stepAutoLevel()
 		if (r.Position - waitHover).Magnitude > 22 then
 			Runtime.isFarmingHover = false
 			goTo(waitHover, S.tweenSpeed, function()
-				return not S.autoLevel or findMob(q.mob, waitAnchor, 4500, false) ~= nil
+				return not S.autoLevel or #collectAliveMatchingMobs(q.mob, waitAnchor, 4500) > 0
 			end)
 		end
 		if S.autoLevel then
@@ -4241,7 +4403,7 @@ local PRIORITY_TASKS = {
 					if S.masteryF then pressKey(Enum.KeyCode.F) end
 				end
 			else
-				performAttack(mhrp.Position, 100, mob.Name)
+				performAttack(mhrp.Position, 95, mob.Name)
 			end
 			return true
 		end
@@ -5107,9 +5269,9 @@ task.spawn(function()
 end)
 
 -- تحميل الإعدادات المحفوظة تلقائياً عند التشغيل وحفظها دورياً
-if type(readfile) == "function" and type(isfile) == "function" and isfile("BFLegend_Config_v7.json") then
+if type(readfile) == "function" and type(isfile) == "function" and isfile("BFLegend_Config_v8.json") then
 	pcall(function()
-		local data = HttpService:JSONDecode(readfile("BFLegend_Config_v7.json"))
+		local data = HttpService:JSONDecode(readfile("BFLegend_Config_v8.json"))
 		if type(data) == "table" and data.autoSaveCfg ~= false then
 			for k, v in pairs(data) do
 				if S[k] ~= nil and type(S[k]) == type(v) then S[k] = v end
@@ -5135,11 +5297,11 @@ task.spawn(function()
 				local enc = HttpService:JSONEncode(S)
 				if enc ~= lastSaved then
 					lastSaved = enc
-					writefile("BFLegend_Config_v7.json", enc)
+					writefile("BFLegend_Config_v8.json", enc)
 				end
 			end)
 		end
 	end
 end)
 
-toast("Blox Fruits Legend Ultra 7.0", "تم التحميل ✅ إصلاح شامل للتلفيل والضرب الخارق")
+toast("Blox Fruits Legend Ultra 8.0", "تم التحميل ✅ موجة وقفل الهدف + ضرب جميع البوتات + سرعة مثالية")
