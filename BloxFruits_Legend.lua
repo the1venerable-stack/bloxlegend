@@ -1,12 +1,14 @@
 --[[
-	⚔️ BLOX FRUITS LEGEND ULTRA 2026 — أسطورة الفواكه (الإصدار 6.0 فائق الدقة)
-	▶ متوافق مع تحديث بلوكس فروت 30 & 31 (ديسمبر 2026 — الكريسماس / فينوم / التنين الشمالي / لفل 3000)
-	▶ تحسينات الكفاءة والدقة الخيالية:
-	  • محرك قتال فائق السرعة بدون تعارض مع لمس الجوال (Zero Double-Hit Lag)
-	  • دورية رسبون متعددة النقاط (Multi-Spawn Patrol) لمضاعفة سرعة التلفيل
-	  • حفظ وتحميل الإعدادات تلقائياً + إعادة الدخول التلقائي عند الفصل (Auto-Rejoin on Kick)
-	  • تعافي فوري بعد الموت (CharacterAdded Recovery) + اختصار RightControl للكمبيوتر
-	  • شاشة توفير بطارية AFK مع شريط إحصائيات حي + مهمة Race V2 حقيقية (جمع الزهور)
+	⚔️ BLOX FRUITS LEGEND ULTRA 2026 — أسطورة الفواكه (الإصدار 7.0 مُعاد كتابته بالكامل)
+	▶ متوافق مع تحديث بلوكس فروت 30 & 31 (ديسمبر 2026 — الكريسماس / فينوم / التنين / لفل 3000)
+	▶ إصلاحات شاملة 100%:
+	  • إعادة كتابة نظام التلفيل بالكامل: فصل إحداثيات الـ NPC عن إحداثيات الوحوش + بحث ديناميكي عن الـ NPC
+	  • تثبيت فوق الوحش مباشرة مع متابعة لحظية بدون تعليق أو توقف في أماكن بعيدة
+	  • أسرع نظام ضرب ممكن (Ultra Fast Attack) يعمل مع التلفيل والبوسات والغارات وبشكل مستقل
+	  • تفعيل تلقائي لبوابات البحار الثلاثة (Underwater City / Sky / Cursed Ship / Mansion / Castle / Hydra)
+	  • إصلاح تجميع الوحوش (Bring Mobs) عبر فحص المسافة وحقوق الشبكة بدون تجميد وهمي
+	  • إصلاح نظام البحث في الخريطة (O(1) BFS بدون حد 4000 الخاطئ) ليعمل الصيد/الصناديق/الهدايا/التوت/الآثار
+	  • إصلاح البوسات عبر فحص ReplicatedStorage + جدول إحداثيات كل البوسات للانتقال حتى مع StreamingEnabled
 --]]
 
 repeat task.wait() until game:IsLoaded()
@@ -40,16 +42,16 @@ local S = {
 	autoLevel = false,
 	autoQuest = true,
 	farmMode = "فوق الوحش",
-	farmHeight = 18,
-	tweenSpeed = 320,
+	farmHeight = 14,
+	tweenSpeed = 350,
 	usePortals = true,
 	fastAttack = true,
-	fastDelay = 0.09,
+	fastDelay = 0.015,
 	killAura = false,
-	auraRadius = 35,
+	auraRadius = 55,
 	auraPrediction = true,
 	bringMobs = true,
-	bringRadius = 300,
+	bringRadius = 260,
 	autoEquip = true,
 	weapon = "auto",
 	autoHaki = true,
@@ -143,7 +145,7 @@ local S = {
 	skillC = true,
 	skillV = true,
 	skillF = false,
-	skillDelay = 0.3,
+	skillDelay = 0.25,
 	-- PvP
 	attackPlayer = false,
 	-- الإعدادات
@@ -299,6 +301,8 @@ local Runtime = {
 	isMoving = false,
 	isFarmingHover = false,
 	hoverPos = nil,
+	lookTarget = nil,
+	currentTargetMob = nil,
 	lastMobPos = nil,
 	lastMobName = "",
 	currentTask = "خامل",
@@ -317,7 +321,13 @@ end
 local function stopFarmHold()
 	Runtime.isFarmingHover = false
 	Runtime.hoverPos = nil
+	Runtime.lookTarget = nil
 	if Runtime.farmBV then pcall(function() Runtime.farmBV:Destroy() end); Runtime.farmBV = nil end
+	pcall(function()
+		local c = lp.Character
+		local h = c and c:FindFirstChildOfClass("Humanoid")
+		if h and not Runtime.isMoving then h.PlatformStand = false end
+	end)
 end
 
 local function cancelMove()
@@ -326,6 +336,11 @@ local function cancelMove()
 		pcall(function() Runtime.activeTween:Cancel() end)
 		Runtime.activeTween = nil
 	end
+	pcall(function()
+		local c = lp.Character
+		local h = c and c:FindFirstChildOfClass("Humanoid")
+		if h and not Runtime.isFarmingHover then h.PlatformStand = false end
+	end)
 end
 
 -- تعافي فوري عند موت الشخصية وإعادة الرسبون
@@ -333,10 +348,11 @@ connect(lp.CharacterAdded, function(newChar)
 	cancelMove()
 	stopFarmHold()
 	stopFly()
+	Runtime.currentTargetMob = nil
 	task.spawn(function()
 		local h = newChar:WaitForChild("Humanoid", 10)
 		newChar:WaitForChild("HumanoidRootPart", 10)
-		task.wait(0.35)
+		task.wait(0.3)
 		if STOP.stopped then return end
 		if h then
 			if S.walkSpeed ~= 16 then h.WalkSpeed = S.walkSpeed end
@@ -390,8 +406,9 @@ genv.__BFLegendStop = function()
 	pcall(function()
 		local c = lp.Character
 		local h = c and c:FindFirstChildOfClass("Humanoid")
-		if h and WS.CurrentCamera then
-			WS.CurrentCamera.CameraSubject = h
+		if h then
+			h.PlatformStand = false
+			if WS.CurrentCamera then WS.CurrentCamera.CameraSubject = h end
 		end
 	end)
 	for _, c in ipairs(connections) do
@@ -427,7 +444,7 @@ local function resolveNetRemotes()
 	if NetCache.atk and NetCache.hit and NetCache.atk.Parent and NetCache.hit.Parent then
 		return NetCache.atk, NetCache.hit
 	end
-	if os.clock() - NetCache.lastCheck < 2 then
+	if os.clock() - NetCache.lastCheck < 1.5 then
 		return NetCache.atk, NetCache.hit
 	end
 	NetCache.lastCheck = os.clock()
@@ -437,6 +454,15 @@ local function resolveNetRemotes()
 		if net then
 			NetCache.atk = net:FindFirstChild("RE/RegisterAttack") or net:FindFirstChild("RegisterAttack")
 			NetCache.hit = net:FindFirstChild("RE/RegisterHit") or net:FindFirstChild("RegisterHit")
+			if not NetCache.atk or not NetCache.hit then
+				for _, ch in ipairs(net:GetDescendants()) do
+					if ch:IsA("RemoteEvent") then
+						local nl = ch.Name:lower()
+						if nl:find("registerattack", 1, true) then NetCache.atk = ch end
+						if nl:find("registerhit", 1, true) then NetCache.hit = ch end
+					end
+				end
+			end
 		end
 		if Remotes then
 			NetCache.commE = Remotes:FindFirstChild("CommE")
@@ -484,7 +510,6 @@ local function backpack() return lp:FindFirstChildOfClass("Backpack") end
 local function enemyFolder() return WS:FindFirstChild("Enemies") end
 local function seaFolder() return WS:FindFirstChild("SeaBeasts") end
 
--- تصحيح Scoping: إعلان getBoat قبل الواجهة
 local function getBoat()
 	local h = hum()
 	if h and h.SeatPart then return h.SeatPart.Parent end
@@ -506,50 +531,96 @@ local function pressKey(kc)
 	if UIS:GetFocusedTextBox() then return end
 	pcall(function()
 		VirtualInputManager:SendKeyEvent(true, kc, false, game)
-		task.wait(0.05)
+		task.wait(0.03)
 		VirtualInputManager:SendKeyEvent(false, kc, false, game)
 	end)
 end
 
--- بوابات البحر الثالث السريعة لتقصير المسافات الطويلة
-local SEA3_PORTALS = {
-	Vector3.new(-12471.16, 374.94, -7551.67), -- Mansion
-	Vector3.new(-5074.45, 314.51, -2991.05),  -- Castle On The Sea
-	Vector3.new(5747.82, 610.45, -276.22),    -- Hydra Island
-	Vector3.new(-16700.0, 105.0, 500.0),      -- Tiki / Submarine area
+-- بوابات كل البحار لتفادي الطيران فوق مسافات مستحيلة (Underwater City / Sky / Cursed Ship / Sea 3 Portals)
+local SEA_PORTALS = {
+	[1] = {
+		{pos = Vector3.new(61163.85, 11.67, 1819.78), zoneCheck = function(p) return p.X > 40000 end, exitPos = Vector3.new(3864.68, 6.73, -1926.21)}, -- Underwater City
+		{pos = Vector3.new(-7894.62, 5545.49, -380.29), zoneCheck = function(p) return p.Y > 4000 end}, -- Upper Sky 3
+		{pos = Vector3.new(-4607.82, 872.54, -1667.55), zoneCheck = function(p) return p.Y > 650 and p.Y < 4000 end}, -- Sky 2
+	},
+	[2] = {
+		{pos = Vector3.new(923.21, 126.97, 32852.83), zoneCheck = function(p) return p.Z > 25000 end, exitPos = Vector3.new(-6508.55, 89.03, -132.83)}, -- Cursed Ship
+		{pos = Vector3.new(2284.91, 15.15, 905.48), zoneCheck = function(p) return false end}, -- Flamingo Room
+	},
+	[3] = {
+		{pos = Vector3.new(-12471.16, 374.94, -7551.67)}, -- Mansion
+		{pos = Vector3.new(-5074.45, 314.51, -2991.05)},  -- Castle On The Sea
+		{pos = Vector3.new(5747.82, 610.45, -276.22)},    -- Hydra Island
+		{pos = Vector3.new(28286.35, 14896.53, 102.62), zoneCheck = function(p) return p.Y > 10000 end}, -- Temple Of Time
+	},
 }
 
+local lastPortalTime = 0
 local function tryPortalShortcut(destPos)
-	if SEA ~= 3 or not S.usePortals or S.autoRaid or S.autoDungeon then return false end
+	if not S.usePortals or S.autoRaid or S.autoDungeon then return false end
+	if os.clock() - lastPortalTime < 1.2 then return false end
 	local r = root()
 	if not r then return false end
-	if destPos.Y < -500 or r.Position.Y < -500 then return false end -- داخل Submerged Island أو مكان تحت الأرض
-	local curDist = (destPos - r.Position).Magnitude
-	if curDist < 4200 then return false end
-	local bestPortal, bestPortalDist = nil, curDist - 2200
-	for _, pPos in ipairs(SEA3_PORTALS) do
-		local d = (destPos - pPos).Magnitude
-		if d < bestPortalDist then
-			bestPortalDist = d
-			bestPortal = pPos
+	local curPos = r.Position
+	local curDist = (destPos - curPos).Magnitude
+
+	-- في البحر الأول: الخروج من Underwater City إلى البحر الرئيسي
+	if SEA == 1 and curPos.X > 40000 and destPos.X < 40000 then
+		lastPortalTime = os.clock()
+		comm("requestEntrance", Vector3.new(3864.68, 6.73, -1926.21))
+		task.wait(0.35)
+		return true
+	end
+	-- في البحر الثاني: الخروج من Cursed Ship إلى المقبرة
+	if SEA == 2 and curPos.Z > 25000 and destPos.Z < 25000 then
+		lastPortalTime = os.clock()
+		comm("requestEntrance", Vector3.new(-6508.55, 89.03, -132.83))
+		task.wait(0.35)
+		return true
+	end
+
+	local portals = SEA_PORTALS[SEA]
+	if not portals then return false end
+
+	-- بوابات المناطق المعزولة (تشتغل حتى لو المسافة أقل من 4000)
+	for _, p in ipairs(portals) do
+		if p.zoneCheck and p.zoneCheck(destPos) and not p.zoneCheck(curPos) then
+			lastPortalTime = os.clock()
+			comm("requestEntrance", p.pos)
+			task.wait(0.35)
+			local nr = root()
+			if nr and (nr.Position - p.pos).Magnitude < 2500 then
+				return true
+			end
+		end
+	end
+
+	if destPos.Y < -500 or curPos.Y < -500 then return false end
+	if curDist < 3200 then return false end
+
+	local bestPortal, bestDist = nil, curDist - 1800
+	for _, p in ipairs(portals) do
+		if not p.zoneCheck then
+			local d = (destPos - p.pos).Magnitude
+			if d < bestDist then
+				bestDist = d
+				bestPortal = p.pos
+			end
 		end
 	end
 	if bestPortal then
-		local ok = pcall(function()
-			comm("requestEntrance", bestPortal)
-		end)
-		if ok then
-			task.wait(0.35)
-			local nr = root()
-			if nr and (nr.Position - bestPortal).Magnitude < 500 then
-				return true
-			end
+		lastPortalTime = os.clock()
+		comm("requestEntrance", bestPortal)
+		task.wait(0.35)
+		local nr = root()
+		if nr and (nr.Position - bestPortal).Magnitude < 800 then
+			return true
 		end
 	end
 	return false
 end
 
--- انتقال سلس بالطيران مع منع الغرق فوق البحر
+-- انتقال سلس بالطيران مع PlatformStand ومنع الاهتزاز والانقطاع
 local function goTo(target, speed, stopCheck)
 	if STOP.stopped then return false end
 	local r = root()
@@ -557,7 +628,6 @@ local function goTo(target, speed, stopCheck)
 	local pos = vecOf(target)
 	if not pos then return false end
 
-	-- الخروج من المقعد/القارب لو عالق أثناء التلفيل
 	local h = hum()
 	if h and h.Sit and not S.autoSail and not S.pressF then
 		pcall(function() h.Sit = false end)
@@ -568,31 +638,28 @@ local function goTo(target, speed, stopCheck)
 	if not r then return false end
 
 	local d = (pos - r.Position).Magnitude
-	if d <= 8 then
+	if d <= 10 then
+		r.AssemblyLinearVelocity = Vector3.zero
 		r.CFrame = CFrame.new(pos) * (r.CFrame - r.CFrame.Position)
 		return true
 	end
 
-	-- إذا كانت المسافة طويلة على السطح (وليس تحت الماء)، نحلق بارتفاع آمن أولاً لتفادي الغرق والاصطدام
-	local travelPos = pos
-	if d > 250 and pos.Y > -150 and r.Position.Y > -150 and r.Position.Y < 80 then
-		local safeY = math.max(pos.Y, 95)
-		travelPos = Vector3.new(pos.X, safeY, pos.Z)
-	end
-
 	local function tweenSegment(segPos)
 		local cr = root()
+		local ch = hum()
 		if not cr then return false end
 		local segDist = (segPos - cr.Position).Magnitude
-		if segDist <= 8 then
+		if segDist <= 10 then
+			cr.AssemblyLinearVelocity = Vector3.zero
 			cr.CFrame = CFrame.new(segPos) * (cr.CFrame - cr.CFrame.Position)
 			return true
 		end
 		cancelMove()
 		Runtime.isMoving = true
+		if ch then pcall(function() ch.PlatformStand = true end) end
 
-		local spd = math.max(50, speed or S.tweenSpeed or 320)
-		local dur = math.max(0.05, segDist / spd)
+		local spd = math.max(80, speed or S.tweenSpeed or 350)
+		local dur = math.max(0.03, segDist / spd)
 		local targetCF = CFrame.new(segPos) * (cr.CFrame - cr.CFrame.Position)
 		local t = TweenService:Create(cr, TweenInfo.new(dur, Enum.EasingStyle.Linear), {CFrame = targetCF})
 		Runtime.activeTween = t
@@ -602,11 +669,13 @@ local function goTo(target, speed, stopCheck)
 		t:Play()
 		local startTime = os.clock()
 		while not finished do
-			if STOP.stopped or not alive() or (stopCheck and stopCheck()) or (os.clock() - startTime > dur + 4) then
+			if STOP.stopped or not alive() or (stopCheck and stopCheck()) or (os.clock() - startTime > dur + 3.5) then
 				pcall(function() t:Cancel() end)
 				if conn then conn:Disconnect() end
 				if Runtime.activeTween == t then Runtime.activeTween = nil end
 				Runtime.isMoving = false
+				local nh = hum()
+				if nh and not Runtime.isFarmingHover then pcall(function() nh.PlatformStand = false end) end
 				return false
 			end
 			local curR = root()
@@ -614,35 +683,50 @@ local function goTo(target, speed, stopCheck)
 				curR.AssemblyLinearVelocity = Vector3.zero
 				curR.AssemblyAngularVelocity = Vector3.zero
 			end
-			task.wait(0.05)
+			RunService.Heartbeat:Wait()
 		end
 		if conn then conn:Disconnect() end
 		if Runtime.activeTween == t then Runtime.activeTween = nil end
 		Runtime.isMoving = false
+		local nh = hum()
+		if nh and not Runtime.isFarmingHover then pcall(function() nh.PlatformStand = false end) end
 		return true
 	end
 
-	if travelPos ~= pos then
-		if not tweenSegment(travelPos) then return false end
+	-- للمسافات الطويلة فوق البحر فقط، نحلق بارتفاع آمن ثم نهبط عمودياً فوق الهدف
+	if d > 900 and pos.Y > -150 and r.Position.Y > -150 and r.Position.Y < 110 then
+		local safeY = math.max(pos.Y + 12, 110)
+		if not tweenSegment(Vector3.new(pos.X, safeY, pos.Z)) then return false end
 	end
 	return tweenSegment(pos)
 end
 
+-- انتقال ذكي لأزرار الانتقال المباشر (يستخدم البوابات أولاً ثم طيران سريع إذا المسافة كبيرة لتجنب الحماية)
 local function tpTo(target)
 	cancelMove()
 	local r = root()
 	if not r then return end
 	local pos = vecOf(target)
 	if not pos then return end
-	pcall(function()
-		r.AssemblyLinearVelocity = Vector3.zero
-		r.CFrame = CFrame.new(pos) * (r.CFrame - r.CFrame.Position)
-	end)
+	tryPortalShortcut(pos)
+	r = root()
+	if not r then return end
+	if (pos - r.Position).Magnitude <= 350 then
+		pcall(function()
+			r.AssemblyLinearVelocity = Vector3.zero
+			r.CFrame = CFrame.new(pos) * (r.CFrame - r.CFrame.Position)
+		end)
+	else
+		goTo(pos, math.max(380, S.tweenSpeed))
+	end
 end
 
 local function clickAttack()
 	if UIS:GetFocusedTextBox() then return end
 	pcall(function()
+		local c = lp.Character
+		local tool = c and c:FindFirstChildOfClass("Tool")
+		if tool then pcall(function() tool:Activate() end) end
 		local cam = WS.CurrentCamera
 		local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
 		VirtualUser:CaptureController()
@@ -725,6 +809,13 @@ local function equipWeapon(force)
 				return
 			end
 		end
+		if cur and toolCategory(cur):find("sword", 1, true) then return end
+		for _, t in ipairs(bag:GetChildren()) do
+			if t:IsA("Tool") and toolCategory(t):find("sword", 1, true) then
+				pcall(function() h:EquipTool(t) end)
+				return
+			end
+		end
 	end
 end
 
@@ -733,22 +824,23 @@ local function buso()
 	if not S.autoHaki then return end
 	local c = lp.Character
 	if not c then return end
-	if not c:FindFirstChild("HasBuso") and os.clock() - lastBuso > 1.5 then
+	if not c:FindFirstChild("HasBuso") and os.clock() - lastBuso > 1.2 then
 		lastBuso = os.clock()
 		comm("Buso")
 	end
 end
 
+-- محرك الضرب الأسرع على الإطلاق (RegisterAttack + RegisterHit)
 local lastRemoteHit = 0
 local function hitFolderTargets(folder, centerPos, radius, namePrefix)
 	local RegisterAttack, RegisterHit = resolveNetRemotes()
 	if not (RegisterAttack and RegisterHit) then return false end
-	local minInterval = math.max(0.06, S.fastDelay or 0.09)
+	local minInterval = math.max(0.01, S.fastDelay or 0.015)
 	if os.clock() - lastRemoteHit < minInterval then return true end
 	local r = root()
 	if not r or not folder then return false end
 	local center = centerPos or r.Position
-	local rad = radius or 75
+	local rad = radius or 95
 	local hits, primary, closest = {}, nil, math.huge
 	local lowPrefix = namePrefix and namePrefix:lower() or nil
 	for _, m in ipairs(folder:GetChildren()) do
@@ -757,12 +849,14 @@ local function hitFolderTargets(folder, centerPos, radius, namePrefix)
 			local hrp = m:FindFirstChild("HumanoidRootPart") or m:FindFirstChildWhichIsA("BasePart", true)
 			if hrp and (not h or h.Health > 0) then
 				local d = (hrp.Position - center).Magnitude
-				if d <= rad then
+				local playerDist = (hrp.Position - r.Position).Magnitude
+				if d <= rad and playerDist <= 95 then
 					if d < closest then
 						closest = d
 						primary = m:FindFirstChild("Head") or hrp
 					end
 					hits[#hits + 1] = {m, hrp}
+					if #hits >= 15 then break end
 				end
 			end
 		end
@@ -787,20 +881,55 @@ local function hitSeaBeasts(centerPos, radius, namePrefix)
 end
 
 local KNOWN_BOSSES = {
-	["The Gorilla King"] = true, ["Bobby"] = true, ["Yeti"] = true, ["Mob Leader"] = true,
-	["Vice Admiral"] = true, ["Warden"] = true, ["Chief Warden"] = true, ["Swan"] = true,
-	["Magma Admiral"] = true, ["Magma General"] = true, ["Fishman Lord"] = true,
-	["Wysper"] = true, ["Sky Warlord"] = true, ["Thunder God"] = true, ["Lightning God"] = true,
-	["Cyborg"] = true, ["Saber Expert"] = true, ["Greybeard"] = true, ["Diamond"] = true,
-	["Jeremy"] = true, ["Fajita"] = true, ["Don Swan"] = true, ["Smoke Admiral"] = true,
-	["Awakened Ice Admiral"] = true, ["Tide Keeper"] = true, ["Darkbeard"] = true,
-	["Cursed Captain"] = true, ["Order"] = true, ["Stone"] = true, ["Island Empress"] = true,
-	["Kilo Admiral"] = true, ["Captain Elephant"] = true, ["Beautiful Pirate"] = true,
-	["Cake Queen"] = true, ["Longma"] = true, ["Soul Reaper"] = true, ["Dough King"] = true,
-	["Cake Prince"] = true, ["rip_indra True Form"] = true, ["Tyrant of the Skies"] = true,
-	["Krampus"] = true, ["Leviathan"] = true, ["Terror Shark"] = true,
-	["Frost Warden"] = true, ["Terror of the Skies"] = true, ["Ashen Tyrant"] = true,
-	["Abyss Walker"] = true, ["Hellfire Gas"] = true, ["The Great Pumpkin"] = true,
+	["The Gorilla King"] = Vector3.new(-1128, 40, -525),
+	["Bobby"] = Vector3.new(-1140, 15, 4322),
+	["Yeti"] = Vector3.new(1201, 144, -1550),
+	["Mob Leader"] = Vector3.new(-2850, 7, 5354),
+	["Vice Admiral"] = Vector3.new(-4950, 29, 4320),
+	["Warden"] = Vector3.new(5200, 38, 700),
+	["Chief Warden"] = Vector3.new(5200, 38, 700),
+	["Swan"] = Vector3.new(5230, 38, 740),
+	["Magma Admiral"] = Vector3.new(-5530, 12, 8850),
+	["Magma General"] = Vector3.new(-5530, 12, 8850),
+	["Fishman Lord"] = Vector3.new(61350, 31, 1100),
+	["Wysper"] = Vector3.new(-7925, 5550, -640),
+	["Sky Warlord"] = Vector3.new(-7925, 5550, -640),
+	["Thunder God"] = Vector3.new(-7750, 5634, -2330),
+	["Lightning God"] = Vector3.new(-7750, 5634, -2330),
+	["Cyborg"] = Vector3.new(6130, 10, 3915),
+	["Saber Expert"] = Vector3.new(-1458, 30, -50),
+	["Greybeard"] = Vector3.new(-5040, 28, 4320),
+	["Diamond"] = Vector3.new(-1736, 198, -236),
+	["Jeremy"] = Vector3.new(2316, 449, 787),
+	["Fajita"] = Vector3.new(-2085, 73, -3270),
+	["Don Swan"] = Vector3.new(2288, 15, 860),
+	["Smoke Admiral"] = Vector3.new(-5078, 24, -5352),
+	["Awakened Ice Admiral"] = Vector3.new(6473, 297, -6944),
+	["Tide Keeper"] = Vector3.new(-3795, 105, -11420),
+	["Darkbeard"] = Vector3.new(3780, 22, -3498),
+	["Cursed Captain"] = Vector3.new(916, 181, 33422),
+	["Order"] = Vector3.new(-6217, 28, -5053),
+	["Stone"] = Vector3.new(-1049, 40, 6791),
+	["Island Empress"] = Vector3.new(5730, 602, 199),
+	["Kilo Admiral"] = Vector3.new(2889, 424, -7233),
+	["Captain Elephant"] = Vector3.new(-13393, 319, -8423),
+	["Beautiful Pirate"] = Vector3.new(5370, 22, -89),
+	["Cake Queen"] = Vector3.new(-710, 381, -11150),
+	["Longma"] = Vector3.new(-10218, 332, -9444),
+	["Soul Reaper"] = Vector3.new(-9524, 315, 6656),
+	["Dough King"] = Vector3.new(-2100, 70, -12165),
+	["Cake Prince"] = Vector3.new(-2100, 70, -12165),
+	["rip_indra True Form"] = Vector3.new(-5333, 424, -2673),
+	["Tyrant of the Skies"] = Vector3.new(-16500, 180, 1500),
+	["Krampus"] = Vector3.new(0, 50, 0),
+	["Leviathan"] = true,
+	["Terror Shark"] = true,
+	["Frost Warden"] = true,
+	["Terror of the Skies"] = true,
+	["Ashen Tyrant"] = true,
+	["Abyss Walker"] = true,
+	["Hellfire Gas"] = true,
+	["The Great Pumpkin"] = true,
 }
 
 local function isBossModel(m)
@@ -853,6 +982,23 @@ local function findMob(name, refPos, maxDist, strict)
 	return bestExact or (not strict and bestAny or nil)
 end
 
+-- البحث في ReplicatedStorage عن البوسات البعيدة غير المحملة بعد في StreamingEnabled
+local function findUnstreamedBossPos(name)
+	if not name or name == "" then return nil end
+	local low = name:lower()
+	for _, m in ipairs(RS:GetChildren()) do
+		if m:IsA("Model") and (exactMobMatch(m.Name, name) or m.Name:lower():find(low, 1, true)) then
+			local hrp = m:FindFirstChild("HumanoidRootPart") or m:FindFirstChildWhichIsA("BasePart", true)
+			if hrp then return hrp.Position end
+		end
+	end
+	local known = KNOWN_BOSSES[name]
+	if typeof(known) == "Vector3" and known.Magnitude > 10 then
+		return known
+	end
+	return nil
+end
+
 local function findNearestEnemy(refPos, maxDist)
 	local ef = enemyFolder()
 	if not ef then return nil end
@@ -872,12 +1018,14 @@ local function findNearestEnemy(refPos, maxDist)
 	return best
 end
 
--- تجميع الوحوش في نقطة واحدة (باستثناء البوسات + احترام مدى الرسبون لمنع إعادة ضبط دم الوحش)
+-- تجميع الوحوش الحقيقي (يعمل فقط عندما تكون قريباً لضمان ملكية الشبكة وعدم إعادة ضبط دم الوحش)
 local function bringMobsAround(targetPos, nameFilter, radius)
 	if not S.bringMobs or S.safeMode or not targetPos then return end
+	local r = root()
+	if not r or (r.Position - targetPos).Magnitude > 140 then return end
 	local ef = enemyFolder()
 	if not ef then return end
-	local rad = math.min(280, radius or S.bringRadius or 280)
+	local rad = math.min(280, radius or S.bringRadius or 260)
 	local lowFilter = nameFilter and nameFilter:lower() or nil
 	pcall(function()
 		if type(sethiddenproperty) == "function" then
@@ -887,13 +1035,13 @@ local function bringMobsAround(targetPos, nameFilter, radius)
 	end)
 	local count = 0
 	for _, m in ipairs(ef:GetChildren()) do
-		if count >= 18 then break end
+		if count >= 15 then break end
 		if m:IsA("Model") and not isBossModel(m) and (not lowFilter or m.Name:lower():find(lowFilter, 1, true)) then
 			local hrp = m:FindFirstChild("HumanoidRootPart")
 			local h = m:FindFirstChildOfClass("Humanoid")
 			if hrp and h and h.Health > 0 then
 				local d = (hrp.Position - targetPos).Magnitude
-				if d <= rad and d > 4 then
+				if d <= rad and d > 3 then
 					count = count + 1
 					pcall(function()
 						hrp.CanCollide = false
@@ -910,7 +1058,7 @@ local function bringMobsAround(targetPos, nameFilter, radius)
 end
 
 local function getFarmOffset()
-	local h = S.farmHeight or 18
+	local h = S.farmHeight or 14
 	if S.farmMode == "تحت الوحش" then
 		return Vector3.new(0, -h, 0)
 	elseif S.farmMode == "خلف الوحش" then
@@ -926,31 +1074,47 @@ local function performAttack(centerPos, radius, nameFilter)
 		clickAttack()
 		return
 	end
-	-- استدعاء RegisterHit مباشرة بدون تكرار النقر الوهمي إلا عند الفشل
-	if not hitEnemies(centerPos, radius or 90, nameFilter) then
+	if not hitEnemies(centerPos, radius or 95, nameFilter) then
 		clickAttack()
 	end
 end
 
+-- الهجوم مع التثبيت السلس فوق الوحش بدون انقطاع أو توقف بعيداً
 local function attackMob(mob, customOffsetY, stopCheck)
 	if not mob or not mob.Parent then return end
 	local hrp = mob:FindFirstChild("HumanoidRootPart")
 	local h = mob:FindFirstChildOfClass("Humanoid")
 	if not hrp or not h or h.Health <= 0 then return end
+
 	local offset = customOffsetY and Vector3.new(0, customOffsetY, 0) or getFarmOffset()
-	local targetPos = hrp.Position + offset
 	local r = root()
 	if not r then return end
-	if (r.Position - targetPos).Magnitude > 16 then
+
+	local targetPos = hrp.Position + offset
+	local dist = (r.Position - targetPos).Magnitude
+
+	if dist > 65 then
 		Runtime.isFarmingHover = false
-		if not goTo(targetPos, S.tweenSpeed, stopCheck) then return end
+		goTo(targetPos, S.tweenSpeed, function()
+			if stopCheck and stopCheck() then return true end
+			local ch = mob:FindFirstChildOfClass("Humanoid")
+			local chrp = mob:FindFirstChild("HumanoidRootPart")
+			if not mob.Parent or not ch or ch.Health <= 0 or not chrp then return true end
+			local cr = root()
+			return cr and (cr.Position - (chrp.Position + offset)).Magnitude <= 55
+		end)
+		if stopCheck and stopCheck() then stopFarmHold(); return end
+		if not mob.Parent or h.Health <= 0 then return end
 	end
-	if stopCheck and stopCheck() then stopFarmHold(); return end
+
 	local curHrp = mob:FindFirstChild("HumanoidRootPart")
-	if curHrp then targetPos = curHrp.Position + offset end
+	if not curHrp then return end
+	targetPos = curHrp.Position + offset
 	Runtime.hoverPos = targetPos
+	Runtime.lookTarget = curHrp.Position
 	Runtime.isFarmingHover = true
-	performAttack(targetPos - offset, 90, mob.Name)
+
+	performAttack(curHrp.Position, 100, mob.Name)
 end
 
 local function touchPart(part, useTweenFallback)
@@ -995,29 +1159,30 @@ local function fireClickDetectors(parent)
 	end
 end
 
+-- بحث BFS حقيقي (O(1) queue) حتى 40,000 عنصر لعدم تفويت الصناديق والهدايا والتوت والآثار
 local function findNearestByName(names, maxDist, rootFolder, requireVisible)
 	local r = root()
 	if not r then return nil end
 	local best, bd = nil, maxDist or math.huge
+	local lowerNames = {}
+	for i, key in ipairs(names) do lowerNames[i] = key:lower() end
 	local function match(n)
 		local nl = n:lower()
-		for _, key in ipairs(names) do
-			if nl:find(key:lower(), 1, true) then return true end
+		for i = 1, #lowerNames do
+			if nl:find(lowerNames[i], 1, true) then return true end
 		end
 		return false
 	end
 	local queue = {rootFolder or WS}
-	local visited = 0
-	while #queue > 0 and visited < 4000 do
-		local cur = table.remove(queue)
+	local head, visited = 1, 0
+	while head <= #queue and visited < 40000 do
+		local cur = queue[head]
+		head = head + 1
 		visited = visited + 1
 		for _, ch in ipairs(cur:GetChildren()) do
-			if ch:IsA("BasePart") or ch:IsA("Model") then
-				if match(ch.Name) then
-					local p = ch
-					if ch:IsA("Model") then
-						p = ch:FindFirstChild("HumanoidRootPart") or ch:FindFirstChildWhichIsA("BasePart", true)
-					end
+			if ch:IsA("BasePart") or ch:IsA("Model") or ch:IsA("Folder") then
+				if (ch:IsA("BasePart") or ch:IsA("Model")) and match(ch.Name) then
+					local p = ch:IsA("BasePart") and ch or (ch:FindFirstChild("HumanoidRootPart") or ch:FindFirstChildWhichIsA("BasePart", true))
 					if p and p:IsA("BasePart") and (not requireVisible or p.Transparency < 1) then
 						local d = (p.Position - r.Position).Magnitude
 						if d < bd then bd = d; best = p end
@@ -1036,17 +1201,20 @@ local function findNearestModelByName(names, maxDist, rootFolder)
 	local r = root()
 	if not r then return nil end
 	local best, bd = nil, maxDist or math.huge
+	local lowerNames = {}
+	for i, key in ipairs(names) do lowerNames[i] = key:lower() end
 	local function match(n)
 		local nl = n:lower()
-		for _, key in ipairs(names) do
-			if nl:find(key:lower(), 1, true) then return true end
+		for i = 1, #lowerNames do
+			if nl:find(lowerNames[i], 1, true) then return true end
 		end
 		return false
 	end
 	local queue = {rootFolder or WS}
-	local visited = 0
-	while #queue > 0 and visited < 4500 do
-		local cur = table.remove(queue)
+	local head, visited = 1, 0
+	while head <= #queue and visited < 40000 do
+		local cur = queue[head]
+		head = head + 1
 		visited = visited + 1
 		for _, ch in ipairs(cur:GetChildren()) do
 			if ch:IsA("Model") then
@@ -1109,7 +1277,7 @@ local function findAllEnemySpawns(mobName, refPos, maxDist)
 	local wo = WS:FindFirstChild("_WorldOrigin")
 	local spawns = wo and wo:FindFirstChild("EnemySpawns")
 	if not spawns or not mobName then return list end
-	local limit = maxDist or 2500
+	local limit = maxDist or 3000
 	for _, sp in ipairs(spawns:GetChildren()) do
 		if sp:IsA("BasePart") and exactMobMatch(sp.Name, mobName) then
 			if not refPos or (sp.Position - refPos).Magnitude <= limit then
@@ -1133,6 +1301,26 @@ local function findNPCByName(name)
 	return nil
 end
 
+local function findNearestQuestNPC(nearPos, maxDist)
+	local nf = WS:FindFirstChild("NPCs")
+	if not nf or not nearPos then return nil end
+	local best, bd = nil, maxDist or 220
+	for _, m in ipairs(nf:GetChildren()) do
+		if m:IsA("Model") then
+			local hrp = m:FindFirstChild("HumanoidRootPart") or m:FindFirstChildWhichIsA("BasePart", true)
+			if hrp then
+				local d = (hrp.Position - nearPos).Magnitude
+				local nl = m.Name:lower()
+				if d < bd and (nl:find("quest", 1, true) or nl:find("giver", 1, true) or nl:find("adventurer", 1, true) or nl:find("villager", 1, true) or nl:find("keeper", 1, true) or nl:find("mayor", 1, true) or nl:find("neptune", 1, true) or nl:find("marine", 1, true) or nl:find("mole", 1, true) or nl:find("freezeburg", 1, true) or nl:find("crew", 1, true) or d < 40) then
+					bd = d
+					best = hrp.Position
+				end
+			end
+		end
+	end
+	return best
+end
+
 local function getTool(name)
 	local c, b = char(), backpack()
 	if c then
@@ -1154,100 +1342,100 @@ local function equipTool(name)
 	end
 end
 
--- ===================== بيانات المهام والجزر المحدثة (Update 31 / Dec 2026) =====================
+-- ===================== بيانات المهام والجزر المحدثة (فصل إحداثيات الـ NPC عن إحداثيات الوحوش) =====================
 local Quests = {
   [1] = {
-    {min=1, max=9, mob="Bandit", id="BanditQuest1", index=1, pos={1045.96,27.00,1560.82}},
-    {min=10, max=14, mob="Monkey", id="JungleQuest", index=1, pos={-1448.51,67.85,11.46}},
-    {min=15, max=29, mob="Gorilla", id="JungleQuest", index=2, pos={-1129.88,40.46,-525.42}},
-    {min=30, max=39, mob="Pirate", id="BuggyQuest1", index=1, pos={-1103.51,13.75,3896.09}},
-    {min=40, max=59, mob="Brute", id="BuggyQuest1", index=2, pos={-1140.08,14.80,4322.92}},
-    {min=60, max=74, mob="Desert Bandit", id="DesertQuest", index=1, pos={924.79,6.44,4481.58}},
-    {min=75, max=89, mob="Desert Officer", id="DesertQuest", index=2, pos={1608.28,8.61,4371.00}},
-    {min=90, max=99, mob="Snow Bandit", id="SnowQuest", index=1, pos={1354.34,87.27,-1393.94}},
-    {min=100, max=119, mob="Snowman", id="SnowQuest", index=2, pos={1201.64,144.57,-1550.06}},
-    {min=120, max=149, mob="Chief Petty Officer", id="MarineQuest2", index=1, pos={-4881.23,22.65,4273.75}},
-    {min=150, max=174, mob="Sky Bandit", id="SkyQuest", index=1, pos={-4953.20,295.74,-2899.22}},
-    {min=175, max=189, mob="Dark Master", id="SkyQuest", index=2, pos={-5259.84,391.39,-2229.03}},
-    {min=190, max=209, mob="Prisoner", id="PrisonerQuest", index=1, pos={5098.97,-0.32,474.23}},
-    {min=210, max=249, mob="Dangerous Prisoner", id="PrisonerQuest", index=2, pos={5654.56,15.63,866.29}},
-    {min=250, max=274, mob="Toga Warrior", id="ColosseumQuest", index=1, pos={-1820.21,51.68,-2740.66}},
-    {min=275, max=299, mob="Gladiator", id="ColosseumQuest", index=2, pos={-1292.83,56.38,-3339.03}},
-    {min=300, max=324, mob="Military Soldier", id="MagmaQuest", index=1, pos={-5411.16,11.08,8454.29}},
-    {min=325, max=374, mob="Military Spy", id="MagmaQuest", index=2, pos={-5802.86,86.26,8828.85}},
-    {min=375, max=399, mob="Fishman Warrior", id="FishmanQuest", index=1, pos={60878.30,18.48,1543.75}},
-    {min=400, max=449, mob="Fishman Commando", id="FishmanQuest", index=2, pos={61922.63,18.48,1493.93}},
-    {min=450, max=474, mob="God's Guard", id="SkyExp1Quest", index=1, pos={-4710.04,845.27,-1927.30}},
-    {min=475, max=524, mob="Shanda", id="SkyExp1Quest", index=2, pos={-7678.48,5566.40,-497.21}},
-    {min=525, max=549, mob="Royal Squad", id="SkyExp2Quest", index=1, pos={-7624.25,5658.13,-1467.35}},
-    {min=550, max=624, mob="Royal Soldier", id="SkyExp2Quest", index=2, pos={-7836.75,5645.66,-1790.62}},
-    {min=625, max=649, mob="Galley Pirate", id="FountainQuest", index=1, pos={5551.02,78.90,3930.41}},
-    {min=650, max=9999, mob="Galley Captain", id="FountainQuest", index=2, pos={5441.95,42.50,4950.09}},
+    {min=1,   max=9,    mob="Bandit",             id="BanditQuest1",   index=1, npcPos={1059.37,15.45,1550.42},    mobPos={1045.96,27.00,1560.82}},
+    {min=10,  max=14,   mob="Monkey",             id="JungleQuest",    index=1, npcPos={-1598.09,35.55,153.38},    mobPos={-1448.51,67.85,11.46}},
+    {min=15,  max=29,   mob="Gorilla",            id="JungleQuest",    index=2, npcPos={-1598.09,35.55,153.38},    mobPos={-1129.88,40.46,-525.42}},
+    {min=30,  max=39,   mob="Pirate",             id="BuggyQuest1",    index=1, npcPos={-1141.07,4.10,3831.55},    mobPos={-1103.51,13.75,3896.09}},
+    {min=40,  max=59,   mob="Brute",              id="BuggyQuest1",    index=2, npcPos={-1141.07,4.10,3831.55},    mobPos={-1140.08,14.80,4322.92}},
+    {min=60,  max=74,   mob="Desert Bandit",      id="DesertQuest",    index=1, npcPos={894.49,5.14,4392.43},      mobPos={924.79,6.44,4481.58}},
+    {min=75,  max=89,   mob="Desert Officer",     id="DesertQuest",    index=2, npcPos={894.49,5.14,4392.43},      mobPos={1608.28,8.61,4371.00}},
+    {min=90,  max=99,   mob="Snow Bandit",        id="SnowQuest",      index=1, npcPos={1389.74,88.15,-1298.91},   mobPos={1354.34,87.27,-1393.94}},
+    {min=100, max=119,  mob="Snowman",            id="SnowQuest",      index=2, npcPos={1389.74,88.15,-1298.91},   mobPos={1201.64,144.57,-1550.06}},
+    {min=120, max=149,  mob="Chief Petty Officer",id="MarineQuest2",   index=1, npcPos={-5039.59,27.35,4324.68},   mobPos={-4881.23,22.65,4273.75}},
+    {min=150, max=174,  mob="Sky Bandit",         id="SkyQuest",       index=1, npcPos={-4839.53,716.37,-2619.44}, mobPos={-4953.20,295.74,-2899.22}},
+    {min=175, max=189,  mob="Dark Master",        id="SkyQuest",       index=2, npcPos={-4839.53,716.37,-2619.44}, mobPos={-5259.84,391.39,-2229.03}},
+    {min=190, max=209,  mob="Prisoner",           id="PrisonerQuest",  index=1, npcPos={5308.93,1.66,475.12},      mobPos={5098.97,-0.32,474.23}},
+    {min=210, max=249,  mob="Dangerous Prisoner", id="PrisonerQuest",  index=2, npcPos={5308.93,1.66,475.12},      mobPos={5654.56,15.63,866.29}},
+    {min=250, max=274,  mob="Toga Warrior",       id="ColosseumQuest", index=1, npcPos={-1580.05,6.35,-2986.48},   mobPos={-1820.21,51.68,-2740.66}},
+    {min=275, max=299,  mob="Gladiator",          id="ColosseumQuest", index=2, npcPos={-1580.05,6.35,-2986.48},   mobPos={-1292.83,56.38,-3339.03}},
+    {min=300, max=324,  mob="Military Soldier",   id="MagmaQuest",     index=1, npcPos={-5313.37,10.95,8515.29},   mobPos={-5411.16,11.08,8454.29}},
+    {min=325, max=374,  mob="Military Spy",       id="MagmaQuest",     index=2, npcPos={-5313.37,10.95,8515.29},   mobPos={-5802.86,86.26,8828.85}},
+    {min=375, max=399,  mob="Fishman Warrior",    id="FishmanQuest",   index=1, npcPos={61122.65,18.49,1569.40},  mobPos={60878.30,18.48,1543.75}},
+    {min=400, max=449,  mob="Fishman Commando",   id="FishmanQuest",   index=2, npcPos={61122.65,18.49,1569.40},  mobPos={61922.63,18.48,1493.93}},
+    {min=450, max=474,  mob="God's Guard",        id="SkyExp1Quest",   index=1, npcPos={-4721.89,843.87,-1949.97}, mobPos={-4710.04,845.27,-1927.30}},
+    {min=475, max=524,  mob="Shanda",             id="SkyExp1Quest",   index=2, npcPos={-7859.10,5544.19,-381.48},  mobPos={-7678.48,5566.40,-497.21}},
+    {min=525, max=549,  mob="Royal Squad",        id="SkyExp2Quest",   index=1, npcPos={-7906.82,5634.66,-1412.00}, mobPos={-7624.25,5658.13,-1467.35}},
+    {min=550, max=624,  mob="Royal Soldier",      id="SkyExp2Quest",   index=2, npcPos={-7906.82,5634.66,-1412.00}, mobPos={-7836.75,5645.66,-1790.62}},
+    {min=625, max=649,  mob="Galley Pirate",      id="FountainQuest",  index=1, npcPos={5259.82,37.35,4050.03},    mobPos={5551.02,78.90,3930.41}},
+    {min=650, max=9999, mob="Galley Captain",     id="FountainQuest",  index=2, npcPos={5259.82,37.35,4050.03},    mobPos={5441.95,42.50,4950.09}},
   },
   [2] = {
-    {min=700, max=724, mob="Raider", id="Area1Quest", index=1, pos={-728.32,52.77,2345.77}},
-    {min=725, max=774, mob="Mercenary", id="Area1Quest", index=2, pos={-1004.32,80.15,1424.61}},
-    {min=775, max=799, mob="Swan Pirate", id="Area2Quest", index=1, pos={1068.66,137.61,1322.10}},
-    {min=800, max=874, mob="Factory Staff", id="Area2Quest", index=2, pos={73.07,81.86,-27.47}},
-    {min=875, max=899, mob="Marine Lieutenant", id="MarineQuest3", index=1, pos={-2821.37,75.89,-3070.08}},
-    {min=900, max=949, mob="Marine Captain", id="MarineQuest3", index=2, pos={-1861.23,80.17,-3254.69}},
-    {min=950, max=974, mob="Zombie", id="ZombieQuest", index=1, pos={-5657.77,78.96,-928.68}},
-    {min=975, max=999, mob="Vampire", id="ZombieQuest", index=2, pos={-6037.66,32.18,-1340.65}},
-    {min=1000, max=1049, mob="Snow Trooper", id="SnowMountainQuest", index=1, pos={549.14,427.38,-5563.69}},
-    {min=1050, max=1099, mob="Winter Warrior", id="SnowMountainQuest", index=2, pos={1142.74,475.63,-5199.41}},
-    {min=1100, max=1124, mob="Lab Subordinate", id="IceSideQuest", index=1, pos={-5707.47,15.95,-4513.39}},
-    {min=1125, max=1174, mob="Horned Warrior", id="IceSideQuest", index=2, pos={-6341.36,15.95,-5723.16}},
-    {min=1175, max=1199, mob="Magma Ninja", id="FireSideQuest", index=1, pos={-5449.67,76.65,-5808.20}},
-    {min=1200, max=1249, mob="Lava Pirate", id="FireSideQuest", index=2, pos={-5213.33,49.73,-4701.45}},
-    {min=1250, max=1274, mob="Ship Deckhand", id="ShipQuest1", index=1, pos={1206.05859,149.568085,33092.4883}},
-    {min=1275, max=1299, mob="Ship Engineer", id="ShipQuest1", index=2, pos={1036.78174,64.2843781,33074.1406}},
-    {min=1300, max=1324, mob="Ship Steward", id="ShipQuest2", index=1, pos={1006.87549,149.008331,33366.9531}},
-    {min=1325, max=1349, mob="Ship Officer", id="ShipQuest2", index=2, pos={1182.53186,204.897339,33445.6094}},
-    {min=1350, max=1374, mob="Arctic Warrior", id="FrostQuest", index=1, pos={5966.24,62.97,-6179.38}},
-    {min=1375, max=1424, mob="Snow Lurker", id="FrostQuest", index=2, pos={5407.07,69.19,-6880.88}},
-    {min=1425, max=1449, mob="Sea Soldier", id="ForgottenQuest", index=1, pos={-2898.77637,27.0079823,-9776.4082}},
-    {min=1450, max=9999, mob="Water Fighter", id="ForgottenQuest", index=2, pos={-3309.07349,325.16803,-10422.4375}},
+    {min=700,  max=724,  mob="Raider",            id="Area1Quest",        index=1, npcPos={-429.54,71.77,1836.18},     mobPos={-728.32,52.77,2345.77}},
+    {min=725,  max=774,  mob="Mercenary",         id="Area1Quest",        index=2, npcPos={-429.54,71.77,1836.18},     mobPos={-1004.32,80.15,1424.61}},
+    {min=775,  max=799,  mob="Swan Pirate",       id="Area2Quest",        index=1, npcPos={632.70,73.11,918.67},       mobPos={1068.66,137.61,1322.10}},
+    {min=800,  max=874,  mob="Factory Staff",     id="Area2Quest",        index=2, npcPos={632.70,73.11,918.67},       mobPos={73.07,81.86,-27.47}},
+    {min=875,  max=899,  mob="Marine Lieutenant", id="MarineQuest3",      index=1, npcPos={-2440.80,71.71,-3216.07},  mobPos={-2821.37,75.89,-3070.08}},
+    {min=900,  max=949,  mob="Marine Captain",    id="MarineQuest3",      index=2, npcPos={-2440.80,71.71,-3216.07},  mobPos={-1861.23,80.17,-3254.69}},
+    {min=950,  max=974,  mob="Zombie",            id="ZombieQuest",       index=1, npcPos={-5497.06,47.59,-795.24},   mobPos={-5657.77,78.96,-928.68}},
+    {min=975,  max=999,  mob="Vampire",           id="ZombieQuest",       index=2, npcPos={-5497.06,47.59,-795.24},   mobPos={-6037.66,32.18,-1340.65}},
+    {min=1000, max=1049, mob="Snow Trooper",      id="SnowMountainQuest", index=1, npcPos={609.86,400.12,-5372.26},   mobPos={549.14,427.38,-5563.69}},
+    {min=1050, max=1099, mob="Winter Warrior",    id="SnowMountainQuest", index=2, npcPos={609.86,400.12,-5372.26},   mobPos={1142.74,475.63,-5199.41}},
+    {min=1100, max=1124, mob="Lab Subordinate",   id="IceSideQuest",      index=1, npcPos={-6064.07,15.24,-4902.98},  mobPos={-5707.47,15.95,-4513.39}},
+    {min=1125, max=1174, mob="Horned Warrior",    id="IceSideQuest",      index=2, npcPos={-6064.07,15.24,-4902.98},  mobPos={-6341.36,15.95,-5723.16}},
+    {min=1175, max=1199, mob="Magma Ninja",       id="FireSideQuest",     index=1, npcPos={-5428.03,15.06,-5299.43},  mobPos={-5449.67,76.65,-5808.20}},
+    {min=1200, max=1249, mob="Lava Pirate",       id="FireSideQuest",     index=2, npcPos={-5428.03,15.06,-5299.43},  mobPos={-5213.33,49.73,-4701.45}},
+    {min=1250, max=1274, mob="Ship Deckhand",     id="ShipQuest1",        index=1, npcPos={1037.80,125.09,32911.60},  mobPos={1206.06,149.57,33092.49}},
+    {min=1275, max=1299, mob="Ship Engineer",     id="ShipQuest1",        index=2, npcPos={1037.80,125.09,32911.60},  mobPos={1036.78,64.28,33074.14}},
+    {min=1300, max=1324, mob="Ship Steward",      id="ShipQuest2",        index=1, npcPos={968.80,125.09,33244.12},   mobPos={1006.88,149.01,33366.95}},
+    {min=1325, max=1349, mob="Ship Officer",      id="ShipQuest2",        index=2, npcPos={968.80,125.09,33244.12},   mobPos={1182.53,204.90,33445.61}},
+    {min=1350, max=1374, mob="Arctic Warrior",    id="FrostQuest",        index=1, npcPos={5667.66,26.80,-6486.09},   mobPos={5966.24,62.97,-6179.38}},
+    {min=1375, max=1424, mob="Snow Lurker",       id="FrostQuest",        index=2, npcPos={5667.66,26.80,-6486.09},   mobPos={5407.07,69.19,-6880.88}},
+    {min=1425, max=1449, mob="Sea Soldier",       id="ForgottenQuest",    index=1, npcPos={-3054.45,235.54,-10142.82},mobPos={-2898.78,27.01,-9776.41}},
+    {min=1450, max=9999, mob="Water Fighter",     id="ForgottenQuest",    index=2, npcPos={-3054.45,235.54,-10142.82},mobPos={-3309.07,325.17,-10422.44}},
   },
   [3] = {
-    {min=1500, max=1524, mob="Pirate Millionaire", id="PiratePortQuest", index=1, pos={-246.00,47.31,5584.10}},
-    {min=1525, max=1574, mob="Pistol Billionaire", id="PiratePortQuest", index=2, pos={-187.33,86.24,6013.51}},
-    {min=1575, max=1599, mob="Dragon Crew Warrior", id="DragonCrewQuest", index=1, pos={7014.84,196.36,-1024.29}},
-    {min=1600, max=1624, mob="Dragon Crew Archer", id="DragonCrewQuest", index=2, pos={6792.60,535.42,454.47}},
-    {min=1625, max=1649, mob="Hydra Enforcer", id="VenomCrewQuest", index=1, pos={4704.02,1043.86,679.61}},
-    {min=1650, max=1699, mob="Venomous Assailant", id="VenomCrewQuest", index=2, pos={4731.27,1090.17,1078.17}},
-    {min=1700, max=1724, mob="Marine Commodore", id="MarineTreeIsland", index=1, pos={2286.00,73.13,-7159.80}},
-    {min=1725, max=1774, mob="Marine Rear Admiral", id="MarineTreeIsland", index=2, pos={3656.77,160.52,-7001.59}},
-    {min=1775, max=1824, mob="Fishman Raider", id="DeepForestIsland3", index=1, pos={-10407.52,331.76,-8368.51}},
-    {min=1825, max=1849, mob="Forest Pirate", id="DeepForestIsland", index=1, pos={-13274.47,332.37,-7769.58}},
-    {min=1850, max=1899, mob="Mythological Pirate", id="DeepForestIsland", index=2, pos={-13680.60,501.08,-6991.18}},
-    {min=1900, max=1924, mob="Jungle Pirate", id="DeepForestIsland2", index=1, pos={-12256.16,331.73,-10485.83}},
-    {min=1925, max=1974, mob="Musketeer Pirate", id="DeepForestIsland2", index=2, pos={-13457.90,391.54,-9859.17}},
-    {min=1975, max=1999, mob="Reborn Skeleton", id="HauntedQuest1", index=1, pos={-8763.72,165.72,6159.86}},
-    {min=2000, max=2024, mob="Living Zombie", id="HauntedQuest1", index=2, pos={-10144.13,138.62,5838.08}},
-    {min=2025, max=2049, mob="Demonic Soul", id="HauntedQuest2", index=1, pos={-9505.87,172.10,6158.99}},
-    {min=2050, max=2074, mob="Posessed Mummy", id="HauntedQuest2", index=2, pos={-9582.02,6.25,6205.47}},
-    {min=2075, max=2099, mob="Peanut Scout", id="NutsIslandQuest", index=1, pos={-2143.24,47.72,-10029.99}},
-    {min=2100, max=2124, mob="Peanut President", id="NutsIslandQuest", index=2, pos={-1859.35,38.10,-10422.42}},
-    {min=2125, max=2149, mob="Ice Cream Chef", id="IceCreamIslandQuest", index=1, pos={-872.24,65.81,-10919.95}},
-    {min=2150, max=2199, mob="Ice Cream Commander", id="IceCreamIslandQuest", index=2, pos={-558.06,112.04,-11290.77}},
-    {min=2200, max=2224, mob="Cookie Crafter", id="CakeQuest1", index=1, pos={-2374.13,37.79,-12125.30}},
-    {min=2225, max=2249, mob="Cake Guard", id="CakeQuest1", index=2, pos={-1598.30,43.77,-12244.58}},
-    {min=2250, max=2274, mob="Baking Staff", id="CakeQuest2", index=1, pos={-1887.80,77.61,-12998.35}},
-    {min=2275, max=2299, mob="Head Baker", id="CakeQuest2", index=2, pos={-2216.18,82.88,-12869.29}},
-    {min=2300, max=2324, mob="Cocoa Warrior", id="ChocQuest1", index=1, pos={-21.55,80.57,-12352.38}},
-    {min=2325, max=2349, mob="Chocolate Bar Battler", id="ChocQuest1", index=2, pos={582.59,77.18,-12463.16}},
-    {min=2350, max=2374, mob="Sweet Thief", id="ChocQuest2", index=1, pos={165.18,76.05,-12600.83}},
-    {min=2375, max=2399, mob="Candy Rebel", id="ChocQuest2", index=2, pos={134.86,77.24,-12876.54}},
-    {min=2400, max=2449, mob="Candy Pirate", id="CandyQuest1", index=1, pos={-1310.50,26.01,-14562.40}},
-    {min=2450, max=2474, mob="Isle Outlaw", id="TikiQuest1", index=1, pos={-16303.14,188.16,-268.92}},
-    {min=2475, max=2524, mob="Island Boy", id="TikiQuest1", index=2, pos={-16303.14,188.16,-268.92}},
-    {min=2525, max=2549, mob="Isle Champion", id="TikiQuest2", index=2, pos={-16748.46,94.38,1129.71}},
-    {min=2550, max=2599, mob="Serpent Hunter", id="TikiQuest3", index=1, pos={-16959.27,110.61,1669.60}},
-    {min=2600, max=2624, mob="Reef Bandit", id="SubmergedQuest1", index=1, pos={11106,-2058,9154}},
-    {min=2625, max=2649, mob="Coral Pirate", id="SubmergedQuest1", index=2, pos={10655,-2018,9254}},
-    {min=2650, max=2674, mob="Sea Chanter", id="SubmergedQuest2", index=1, pos={10699,-1988,9995}},
-    {min=2675, max=2699, mob="Ocean Prophet", id="SubmergedQuest2", index=2, pos={11110,-1950,10128}},
-    {min=2700, max=9999, mob="Grand Devotee", id="SubmergedQuest3", index=2, pos={9577,-1928,9936}},
+    {min=1500, max=1524, mob="Pirate Millionaire",   id="PiratePortQuest",   index=1, npcPos={-290.08,42.90,5581.59},     mobPos={-246.00,47.31,5584.10}},
+    {min=1525, max=1574, mob="Pistol Billionaire",   id="PiratePortQuest",   index=2, npcPos={-290.08,42.90,5581.59},     mobPos={-187.33,86.24,6013.51}},
+    {min=1575, max=1599, mob="Dragon Crew Warrior",  id="DragonCrewQuest",   index=1, npcPos={6735.11,127.42,-711.15},    mobPos={7014.84,196.36,-1024.29}},
+    {min=1600, max=1624, mob="Dragon Crew Archer",   id="DragonCrewQuest",   index=2, npcPos={6735.11,127.42,-711.15},    mobPos={6792.60,535.42,454.47}},
+    {min=1625, max=1649, mob="Hydra Enforcer",       id="VenomCrewQuest",    index=1, npcPos={5206.40,1004.10,748.35},    mobPos={4704.02,1043.86,679.61}},
+    {min=1650, max=1699, mob="Venomous Assailant",   id="VenomCrewQuest",    index=2, npcPos={5206.40,1004.10,748.35},    mobPos={4731.27,1090.17,1078.17}},
+    {min=1700, max=1724, mob="Marine Commodore",     id="MarineTreeIsland",  index=1, npcPos={2180.55,27.82,-6741.55},    mobPos={2286.00,73.13,-7159.80}},
+    {min=1725, max=1774, mob="Marine Rear Admiral",  id="MarineTreeIsland",  index=2, npcPos={2180.55,27.82,-6741.55},    mobPos={3656.77,160.52,-7001.59}},
+    {min=1775, max=1824, mob="Fishman Raider",       id="DeepForestIsland3", index=1, npcPos={-10581.66,330.87,-8761.19}, mobPos={-10407.52,331.76,-8368.51}},
+    {min=1825, max=1849, mob="Forest Pirate",        id="DeepForestIsland",  index=1, npcPos={-13234.04,331.49,-7625.40}, mobPos={-13274.47,332.37,-7769.58}},
+    {min=1850, max=1899, mob="Mythological Pirate",  id="DeepForestIsland",  index=2, npcPos={-13234.04,331.49,-7625.40}, mobPos={-13680.60,501.08,-6991.18}},
+    {min=1900, max=1924, mob="Jungle Pirate",        id="DeepForestIsland2", index=1, npcPos={-12680.38,389.97,-9902.02}, mobPos={-12256.16,331.73,-10485.83}},
+    {min=1925, max=1974, mob="Musketeer Pirate",     id="DeepForestIsland2", index=2, npcPos={-12680.38,389.97,-9902.02}, mobPos={-13457.90,391.54,-9859.17}},
+    {min=1975, max=1999, mob="Reborn Skeleton",      id="HauntedQuest1",     index=1, npcPos={-9479.22,141.22,5566.09},   mobPos={-8763.72,165.72,6159.86}},
+    {min=2000, max=2024, mob="Living Zombie",        id="HauntedQuest1",     index=2, npcPos={-9479.22,141.22,5566.09},   mobPos={-10144.13,138.62,5838.08}},
+    {min=2025, max=2049, mob="Demonic Soul",         id="HauntedQuest2",     index=1, npcPos={-9516.99,172.02,6078.47},   mobPos={-9505.87,172.10,6158.99}},
+    {min=2050, max=2074, mob="Posessed Mummy",       id="HauntedQuest2",     index=2, npcPos={-9516.99,172.02,6078.47},   mobPos={-9582.02,6.25,6205.47}},
+    {min=2075, max=2099, mob="Peanut Scout",         id="NutsIslandQuest",   index=1, npcPos={-2104.39,38.10,-10194.22},  mobPos={-2143.24,47.72,-10029.99}},
+    {min=2100, max=2124, mob="Peanut President",     id="NutsIslandQuest",   index=2, npcPos={-2104.39,38.10,-10194.22},  mobPos={-1859.35,38.10,-10422.42}},
+    {min=2125, max=2149, mob="Ice Cream Chef",       id="IceCreamIslandQuest",index=1,npcPos={-820.65,65.82,-10965.80},   mobPos={-872.24,65.81,-10919.95}},
+    {min=2150, max=2199, mob="Ice Cream Commander",  id="IceCreamIslandQuest",index=2,npcPos={-820.65,65.82,-10965.80},   mobPos={-558.06,112.04,-11290.77}},
+    {min=2200, max=2224, mob="Cookie Crafter",       id="CakeQuest1",        index=1, npcPos={-2021.32,37.80,-12028.73},  mobPos={-2374.13,37.79,-12125.30}},
+    {min=2225, max=2249, mob="Cake Guard",           id="CakeQuest1",        index=2, npcPos={-2021.32,37.80,-12028.73},  mobPos={-1598.30,43.77,-12244.58}},
+    {min=2250, max=2274, mob="Baking Staff",         id="CakeQuest2",        index=1, npcPos={-1927.92,37.80,-12842.54},  mobPos={-1887.80,77.61,-12998.35}},
+    {min=2275, max=2299, mob="Head Baker",           id="CakeQuest2",        index=2, npcPos={-1927.92,37.80,-12842.54},  mobPos={-2216.18,82.88,-12869.29}},
+    {min=2300, max=2324, mob="Cocoa Warrior",        id="ChocQuest1",        index=1, npcPos={233.23,29.88,-12201.23},    mobPos={-21.55,80.57,-12352.38}},
+    {min=2325, max=2349, mob="Chocolate Bar Battler",id="ChocQuest1",        index=2, npcPos={233.23,29.88,-12201.23},    mobPos={582.59,77.18,-12463.16}},
+    {min=2350, max=2374, mob="Sweet Thief",          id="ChocQuest2",        index=1, npcPos={150.51,30.69,-12774.50},    mobPos={165.18,76.05,-12600.83}},
+    {min=2375, max=2399, mob="Candy Rebel",          id="ChocQuest2",        index=2, npcPos={150.51,30.69,-12774.50},    mobPos={134.86,77.24,-12876.54}},
+    {min=2400, max=2449, mob="Candy Pirate",         id="CandyQuest1",       index=1, npcPos={-1150.04,20.38,-14446.33},  mobPos={-1310.50,26.01,-14562.40}},
+    {min=2450, max=2474, mob="Isle Outlaw",          id="TikiQuest1",        index=1, npcPos={-16547.75,61.14,-173.41},   mobPos={-16303.14,188.16,-268.92}},
+    {min=2475, max=2524, mob="Island Boy",           id="TikiQuest1",        index=2, npcPos={-16547.75,61.14,-173.41},   mobPos={-16303.14,188.16,-268.92}},
+    {min=2525, max=2549, mob="Isle Champion",        id="TikiQuest2",        index=2, npcPos={-16539.08,55.69,1051.57},   mobPos={-16748.46,94.38,1129.71}},
+    {min=2550, max=2599, mob="Serpent Hunter",       id="TikiQuest3",        index=1, npcPos={-16665.19,104.60,1579.69},  mobPos={-16959.27,110.61,1669.60}},
+    {min=2600, max=2624, mob="Reef Bandit",          id="SubmergedQuest1",   index=1, npcPos={11106,-2058,9154},          mobPos={11106,-2058,9154}},
+    {min=2625, max=2649, mob="Coral Pirate",         id="SubmergedQuest1",   index=2, npcPos={10655,-2018,9254},          mobPos={10655,-2018,9254}},
+    {min=2650, max=2674, mob="Sea Chanter",          id="SubmergedQuest2",   index=1, npcPos={10699,-1988,9995},          mobPos={10699,-1988,9995}},
+    {min=2675, max=2699, mob="Ocean Prophet",        id="SubmergedQuest2",   index=2, npcPos={11110,-1950,10128},         mobPos={11110,-1950,10128}},
+    {min=2700, max=9999, mob="Grand Devotee",        id="SubmergedQuest3",   index=2, npcPos={9577,-1928,9936},           mobPos={9577,-1928,9936}},
   },
 }
 
@@ -1305,6 +1493,7 @@ local Islands = {
     ["Chocolate Island"] = {231.74,25.33,-12199.05},
     ["Tiki Outpost"] = {-16220.0,160.0,430.0},
     ["Submerged Island"] = {10800.0,-2000.0,9600.0},
+    ["Temple Of Time"] = {28286.35,14896.53,102.62},
   },
 }
 
@@ -1380,8 +1569,14 @@ end
 
 local function storeFruitTool(tool)
 	if not tool then return false end
+	local orig = nil
+	pcall(function() orig = tool:GetAttribute("OriginalName") end)
 	local clean = tool.Name:gsub(" Fruit", "")
-	local candidates = {clean .. "-" .. clean, clean, tool.Name}
+	local candidates = {}
+	if orig and orig ~= "" then candidates[#candidates + 1] = tostring(orig) end
+	candidates[#candidates + 1] = clean .. "-" .. clean
+	candidates[#candidates + 1] = clean
+	candidates[#candidates + 1] = tool.Name
 	for _, id in ipairs(candidates) do
 		local res = comm("StoreFruit", id, tool)
 		if res then return true end
@@ -1448,8 +1643,11 @@ end
 
 local function resolveIslandPos(name)
 	if not name or name == "" then return nil end
+	local base = Islands[SEA]
+	if base and base[name] then return vecOf(base[name]) end
 	local map = WS:FindFirstChild("Map")
-	local model = map and map:FindFirstChild(name, true)
+	local model = map and map:FindFirstChild(name)
+	if not model and map then model = map:FindFirstChild(name, true) end
 	if model then
 		if model:IsA("Model") then
 			local ok, cf = pcall(function() return model:GetBoundingBox() end)
@@ -1458,8 +1656,12 @@ local function resolveIslandPos(name)
 			return model.Position + Vector3.new(0, 14, 0)
 		end
 	end
-	local base = Islands[SEA]
-	if base and base[name] then return vecOf(base[name]) end
+	local wo = WS:FindFirstChild("_WorldOrigin")
+	local loc = wo and wo:FindFirstChild("Locations")
+	local locNode = loc and loc:FindFirstChild(name)
+	if locNode and locNode:IsA("BasePart") then
+		return locNode.Position + Vector3.new(0, 14, 0)
+	end
 	return nil
 end
 
@@ -1561,7 +1763,7 @@ do
 		BackgroundTransparency = 1,
 		Position = UDim2.new(0, 76, 0, 0),
 		Size = UDim2.new(1, -86, 1, 0),
-		Text = "⚔️ أسطورة الفواكه — Blox Fruits Legend Pro 2026",
+		Text = "⚔️ أسطورة الفواكه — Blox Fruits Legend Ultra 7.0",
 		Font = Enum.Font.GothamBold,
 		TextSize = 15,
 		TextColor3 = COL.gold2,
@@ -1867,7 +2069,7 @@ do
 		}, row)
 		local valLbl = mk("TextLabel", {
 			BackgroundTransparency = 1, Position = UDim2.new(0, 10, 0, 5),
-			Size = UDim2.fromOffset(40, 18), Text = tostring(default),
+			Size = UDim2.fromOffset(48, 18), Text = tostring(default),
 			Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = COL.gold,
 			TextXAlignment = Enum.TextXAlignment.Left,
 		}, row)
@@ -1889,9 +2091,10 @@ do
 			local ap, aw = bar.AbsolutePosition.X, bar.AbsoluteSize.X
 			if aw <= 0 then return end
 			local p = math.clamp((x - ap) / aw, 0, 1)
-			local step = (span < 2 and 0.05) or (span < 20 and 0.5) or 1
-			local value = math.floor((minV + p * span) / step + 0.5) * step
-			value = (step < 1) and tonumber(string.format("%.2f", value)) or math.floor(value + 0.5)
+			local step = (span < 2 and 0.005) or (span < 20 and 0.5) or 1
+			local raw = minV + p * span
+			local value = math.clamp(math.floor(raw / step + 0.5) * step, minV, maxV)
+			value = (step < 1) and tonumber(string.format("%.3f", value)) or math.floor(value + 0.5)
 			fill.Size = UDim2.new(p, 0, 1, 0)
 			valLbl.Text = tostring(value)
 			if callback then pcall(callback, value) end
@@ -2073,6 +2276,7 @@ local UIx = {}
 
 local function stopFarmState()
 	cancelMove()
+	Runtime.currentTargetMob = nil
 	if not anyHoverFarmActive() then
 		stopFarmHold()
 	end
@@ -2242,25 +2446,25 @@ end
 -- 2. التلفيل
 do
 	local tFarm = UI.tab("التلفيل", "⚔️")
-	UI.section(tFarm, "التلفيل الذكي (حتى لفل 2800 / 3000)")
+	UI.section(tFarm, "التلفيل الذكي الخارق (حتى لفل 2800 / 3000)")
 	UI.toggle(tFarm, "تلفيل تلقائي (Auto Level)", S.autoLevel, function(v)
 		S.autoLevel = v
 		if not v then stopFarmState() end
 	end, "autoLevel")
-	UI.toggle(tFarm, "أخذ المهمة تلقائياً (طيران بدون انتقال آني)", S.autoQuest, function(v) S.autoQuest = v end, "autoQuest")
+	UI.toggle(tFarm, "أخذ المهمة تلقائياً (بحث ذكي عن الـ NPC)", S.autoQuest, function(v) S.autoQuest = v end, "autoQuest")
 	UIx.questLabel = UI.label(tFarm, "المهمة: —", UI.COL.gold)
 	UI.dropdown(tFarm, "وضع التلفيل", {"فوق الوحش", "تحت الوحش", "خلف الوحش"}, S.farmMode, function(v) S.farmMode = v end, "farmMode")
 	UI.slider(tFarm, "المسافة/الارتفاع عن الوحش", 6, 40, S.farmHeight, function(v) S.farmHeight = v end, "farmHeight")
 	UI.slider(tFarm, "سرعة الطيران للمهام والوحوش", 150, 450, S.tweenSpeed, function(v) S.tweenSpeed = v end, "tweenSpeed")
-	UI.toggle(tFarm, "استخدام بوابات البحر الثالث لتسريع السفر", S.usePortals, function(v) S.usePortals = v end, "usePortals")
+	UI.toggle(tFarm, "استخدام بوابات البحار لتسريع السفر", S.usePortals, function(v) S.usePortals = v end, "usePortals")
 	UI.toggle(tFarm, "تجميع الوحوش تلقائياً (Bring Mobs)", S.bringMobs, function(v) S.bringMobs = v end, "bringMobs")
-	UI.slider(tFarm, "مدى تجميع الوحوش", 100, 450, S.bringRadius, function(v) S.bringRadius = v end, "bringRadius")
+	UI.slider(tFarm, "مدى تجميع الوحوش", 100, 400, S.bringRadius, function(v) S.bringRadius = v end, "bringRadius")
 
-	UI.section(tFarm, "القتال والهالة")
-	UI.toggle(tFarm, "ضرب سريع (Fast Attack)", S.fastAttack, function(v) S.fastAttack = v end, "fastAttack")
-	UI.slider(tFarm, "سرعة الضرب (ثانية)", 0.06, 0.5, S.fastDelay, function(v) S.fastDelay = v end, "fastDelay")
+	UI.section(tFarm, "القتال السريع والهالة")
+	UI.toggle(tFarm, "ضرب خارق فائق السرعة (Fast Attack)", S.fastAttack, function(v) S.fastAttack = v end, "fastAttack")
+	UI.slider(tFarm, "سرعة الضرب (ثانية)", 0.01, 0.5, S.fastDelay, function(v) S.fastDelay = v end, "fastDelay")
 	UI.toggle(tFarm, "هالة القتل (Kill Aura)", S.killAura, function(v) S.killAura = v end, "killAura")
-	UI.slider(tFarm, "مدى الهالة", 10, 85, S.auraRadius, function(v) S.auraRadius = v end, "auraRadius")
+	UI.slider(tFarm, "مدى الهالة", 10, 95, S.auraRadius, function(v) S.auraRadius = v end, "auraRadius")
 	UI.toggle(tFarm, "توقع الهالة (Aura Prediction)", S.auraPrediction, function(v) S.auraPrediction = v end, "auraPrediction")
 
 	UI.section(tFarm, "السلاح والهاكي والعرق")
@@ -2317,6 +2521,7 @@ do
 				if m:IsA("Model") then add(m.Name) end
 			end
 		end
+		for _, q in ipairs(Quests[SEA] or {}) do add(q.mob) end
 		table.sort(list)
 		return list
 	end
@@ -2380,7 +2585,7 @@ do
 	UI.toggle(tFarm, "استدعاء طاغية السماوات", S.autoSummonTyrant, function(v) S.autoSummonTyrant = v end, "autoSummonTyrant")
 	UI.button(tFarm, "فحص حالة طاغية السماوات", function()
 		local ef = enemyFolder()
-		local boss = (ef and ef:FindFirstChild("Tyrant of the Skies")) or findMob("Tyrant")
+		local boss = (ef and ef:FindFirstChild("Tyrant of the Skies")) or findMob("Tyrant") or findUnstreamedBossPos("Tyrant of the Skies")
 		toast("Blox Fruits Legend Pro", "Tyrant: " .. (boss and "موجود ✅" or "غير موجود ❌"))
 	end)
 	UI.toggle(tFarm, "قبول مهام البوس تلقائياً", S.bossAcceptQuest, function(v) S.bossAcceptQuest = v end, "bossAcceptQuest")
@@ -2440,9 +2645,12 @@ do
 	UI.button(tQuest, "✈️ الذهاب لـ NPC المهمة والبدء", function()
 		local q = questFor(lvl())
 		if q then
-			toast("Blox Fruits Legend Pro", "جاري الذهاب إلى مهمة: " .. q.mob)
-			if goTo(q.pos, S.tweenSpeed) then
-				task.wait(0.3)
+			toast("Blox Fruits Legend Pro", "جاري الذهاب إلى NPC مهمة: " .. q.mob)
+			local dest = vecOf(q.npcPos or q.mobPos)
+			if goTo(dest, S.tweenSpeed) then
+				task.wait(0.25)
+				local exactNpc = findNearestQuestNPC(dest, 180)
+				if exactNpc then goTo(exactNpc + Vector3.new(0, 3, 0), S.tweenSpeed) end
 				comm("StartQuest", q.id, q.index)
 				toast("Blox Fruits Legend Pro", "تم أخذ مهمة: " .. q.mob .. " ✅")
 			end
@@ -2451,8 +2659,8 @@ do
 	UI.button(tQuest, "إلغاء المهمة", function() comm("AbandonQuest") end)
 	UI.toggle(tQuest, "بدء المهام تلقائياً", S.autoQuest, function(v) S.autoQuest = v end, "autoQuest")
 	UI.section(tQuest, "معلومات")
-	UI.label(tQuest, "تم تحديث جدول المهام حتى لفل 2800 (Submerged Island).", UI.COL.muted)
-	UI.label(tQuest, "التلفيل يثبت فوق الوحوش ويجمعهم ويقتلهم ثم ينتظر الرسبون بمكانه.", UI.COL.muted)
+	UI.label(tQuest, "تم فصل إحداثيات الـ NPC عن إحداثيات الوحوش لكل البحار حتى لفل 3000.", UI.COL.muted)
+	UI.label(tQuest, "التلفيل يثبت فوق الوحوش ويجمعهم ويضربهم بأقصى سرعة ممكنة.", UI.COL.muted)
 end
 
 -- 5. البوسات
@@ -2486,7 +2694,7 @@ do
 		UIx.bossDrop.setOptions(bossList())
 		toast("Blox Fruits Legend Pro", "تم تحديث القائمة")
 	end)
-	UI.toggle(tBoss, "فارم البوس المحدد (الموجود في الماب)", S.autoBoss, function(v)
+	UI.toggle(tBoss, "فارم البوس المحدد (ينتقل لمكانه تلقائياً)", S.autoBoss, function(v)
 		S.autoBoss = v
 		if not v then stopFarmState() end
 	end, "autoBoss")
@@ -2505,7 +2713,7 @@ do
 	UIx.bossLabel = UI.label(tBoss, "البوس المحدد: —", UI.COL.gold)
 end
 
--- 6. الأحداث (بما في ذلك تحديث الكريسماس 2026 - Update 31)
+-- 6. الأحداث (تحديث الكريسماس 2026 - Update 31)
 do
 	local tEvent = UI.tab("الأحداث", "🌋")
 	UI.section(tEvent, "حدث الكريسماس 2026 (Update 31 — North Pole)")
@@ -2798,14 +3006,14 @@ do
 		local function add(n)
 			if n and not seen[n] then seen[n] = true; list[#list + 1] = n end
 		end
+		for n, _ in pairs(Islands[SEA] or {}) do add(n) end
+		for _, n in ipairs(ExtraIslands[SEA] or {}) do add(n) end
 		local map = WS:FindFirstChild("Map")
 		if map then
 			for _, ch in ipairs(map:GetChildren()) do
 				if ch:IsA("Model") or ch:IsA("BasePart") then add(ch.Name) end
 			end
 		end
-		for _, n in ipairs(ExtraIslands[SEA] or {}) do add(n) end
-		for n, _ in pairs(Islands[SEA] or {}) do add(n) end
 		table.sort(list)
 		return list
 	end
@@ -2817,7 +3025,7 @@ do
 		local p = resolveIslandPos(S.island)
 		if p then goTo(p, S.tweenSpeed) else toast("Blox Fruits Legend Pro", "إحداثيات هذه الجزيرة غير متوفرة حالياً") end
 	end)
-	UI.button(tTp, "⚡ انتقال مباشر إلى الجزيرة", function()
+	UI.button(tTp, "⚡ انتقال ذكي إلى الجزيرة", function()
 		if not S.island or S.island == "" then
 			toast("Blox Fruits Legend Pro", "اختر جزيرة أولاً"); return
 		end
@@ -2849,7 +3057,7 @@ do
 		return list
 	end
 	UIx.portalDrop = UI.dropdown(tTp, "اختر البوابة", portalList(), S.portal, function(v) S.portal = v end, "portal")
-	UI.button(tTp, "⚡ انتقال مباشر إلى البوابة", function()
+	UI.button(tTp, "⚡ انتقال إلى البوابة", function()
 		if not S.portal or S.portal == "" then
 			toast("Blox Fruits Legend Pro", "اختر بوابة أولاً"); return
 		end
@@ -3018,15 +3226,15 @@ do
 	UI.section(tSet, "الحفظ والتحميل وإدارة السكربت")
 	UI.button(tSet, "حفظ الإعدادات", function()
 		if type(writefile) == "function" then
-			local ok = pcall(function() writefile("BFLegend_Config.json", HttpService:JSONEncode(S)) end)
+			local ok = pcall(function() writefile("BFLegend_Config_v7.json", HttpService:JSONEncode(S)) end)
 			if ok then toast("Blox Fruits Legend Pro", "تم حفظ الإعدادات ✅") end
 		else
 			toast("Blox Fruits Legend Pro", "الحفظ غير متاح في هذا المنفذ")
 		end
 	end)
 	UI.button(tSet, "تحميل الإعدادات", function()
-		if type(readfile) == "function" and type(isfile) == "function" and isfile("BFLegend_Config.json") then
-			local ok, data = pcall(function() return HttpService:JSONDecode(readfile("BFLegend_Config.json")) end)
+		if type(readfile) == "function" and type(isfile) == "function" and isfile("BFLegend_Config_v7.json") then
+			local ok, data = pcall(function() return HttpService:JSONDecode(readfile("BFLegend_Config_v7.json")) end)
 			if ok and type(data) == "table" then
 				for k, v in pairs(data) do
 					if S[k] ~= nil and type(S[k]) == type(v) then S[k] = v end
@@ -3050,7 +3258,7 @@ do
 		if genv.__BFLegendStop then genv.__BFLegendStop() end
 	end)
 	UI.label(tSet, "اضغط زر BF العائم (أو RightControl) لإعادة فتح القائمة.", UI.COL.muted)
-	UI.label(tSet, "الإصدار: Legend Ultra 6.0 • تحديث 26 ديسمبر 2026 (Update 31)", UI.COL.gold)
+	UI.label(tSet, "الإصدار: Legend Ultra 7.0 • إعادة كتابة وإصلاح شامل 100%", UI.COL.gold)
 end
 
 -- 15. الصيد
@@ -3236,17 +3444,29 @@ connect(RunService.Heartbeat, function()
 		r.AssemblyAngularVelocity = Vector3.zero
 	end
 	if Runtime.isFarmingHover and Runtime.hoverPos and not Runtime.isMoving then
+		local ch = hum()
+		if ch and not ch.PlatformStand then ch.PlatformStand = true end
 		if not Runtime.farmBV or Runtime.farmBV.Parent ~= r then
 			if Runtime.farmBV then pcall(function() Runtime.farmBV:Destroy() end) end
 			local bv = Instance.new("BodyVelocity")
 			bv.Name = "BFLFarmHold"
-			bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+			bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
 			bv.Velocity = Vector3.zero
 			bv.Parent = r
 			Runtime.farmBV = bv
 		end
 		r.AssemblyLinearVelocity = Vector3.zero
-		r.CFrame = CFrame.new(Runtime.hoverPos) * (r.CFrame - r.CFrame.Position)
+		r.AssemblyAngularVelocity = Vector3.zero
+		if Runtime.lookTarget then
+			local flatLook = Vector3.new(Runtime.lookTarget.X, Runtime.hoverPos.Y, Runtime.lookTarget.Z)
+			if (flatLook - Runtime.hoverPos).Magnitude > 0.1 then
+				r.CFrame = CFrame.lookAt(Runtime.hoverPos, flatLook)
+			else
+				r.CFrame = CFrame.new(Runtime.hoverPos) * (r.CFrame - r.CFrame.Position)
+			end
+		else
+			r.CFrame = CFrame.new(Runtime.hoverPos) * (r.CFrame - r.CFrame.Position)
+		end
 	else
 		if Runtime.farmBV then
 			pcall(function() Runtime.farmBV:Destroy() end)
@@ -3255,9 +3475,11 @@ connect(RunService.Heartbeat, function()
 	end
 end)
 
--- ===================== دوال المهام والأحداث (منفذة عبر نظام الأولويات) =====================
+-- ===================== دوال المهام والأحداث =====================
 local lastQuestStart = 0
 local questGoneSince = nil
+local questFailCount = 0
+local questBypassUntil = 0
 local spawnPatrolIdx = 0
 
 local function stepAutoLevel()
@@ -3270,35 +3492,57 @@ local function stepAutoLevel()
 	if Runtime.lastMobName ~= q.mob then
 		Runtime.lastMobName = q.mob
 		Runtime.lastMobPos = nil
+		Runtime.currentTargetMob = nil
 		spawnPatrolIdx = 0
+		questFailCount = 0
+		questBypassUntil = 0
 	end
 
-	if S.autoQuest and not questVisible() then
+	-- 1. أخذ المهمة من الـ NPC الفعلي (مع Fail-Safe يمنع التوقف الأبدي)
+	if S.autoQuest and not questVisible() and os.clock() > questBypassUntil then
 		stopFarmHold()
 		if not questGoneSince then questGoneSince = os.clock() end
-		if os.clock() - questGoneSince > 0.45 and os.clock() - lastQuestStart > 2.0 then
-			local qPos = vecOf(q.pos)
-			if qPos and (qPos - r.Position).Magnitude > 14 then
-				if not goTo(qPos, S.tweenSpeed, function() return not S.autoLevel or not S.autoQuest end) then
-					return true
+		if os.clock() - questGoneSince > 0.25 and os.clock() - lastQuestStart > 1.4 then
+			local npcTarget = vecOf(q.npcPos or q.mobPos)
+			if npcTarget then
+				if (npcTarget - r.Position).Magnitude > 20 then
+					if not goTo(npcTarget, S.tweenSpeed, function() return not S.autoLevel or not S.autoQuest end) then
+						return true
+					end
+				end
+				local streamedNpc = findNearestQuestNPC(npcTarget, 180)
+				if streamedNpc and (streamedNpc - r.Position).Magnitude > 8 then
+					goTo(streamedNpc + Vector3.new(0, 3, 0), S.tweenSpeed, function() return not S.autoLevel or not S.autoQuest end)
 				end
 			end
 			if S.autoLevel and S.autoQuest and not questVisible() then
 				lastQuestStart = os.clock()
 				comm("StartQuest", q.id, q.index)
-				task.wait(0.25)
+				task.wait(0.22)
+				if not questVisible() then
+					questFailCount = questFailCount + 1
+					if questFailCount >= 3 then
+						-- بدل التعليق الأبدي عند الـ NPC، يذهب للوحوش 10 ثوانٍ ثم يعيد المحاولة
+						questBypassUntil = os.clock() + 10
+						questFailCount = 0
+					end
+				else
+					questFailCount = 0
+				end
 			end
 		end
 		return true
 	end
 
 	questGoneSince = nil
+	if questVisible() then questFailCount = 0 end
 
+	-- 2. إلغاء المهمة الخاطئة
 	if S.autoQuest and questVisible() then
 		local title = questTitleText()
 		if title ~= "" and not title:lower():find(q.mob:lower(), 1, true) then
 			stopFarmHold()
-			if os.clock() - lastQuestStart > 2.0 then
+			if os.clock() - lastQuestStart > 1.4 then
 				lastQuestStart = os.clock()
 				comm("AbandonQuest")
 			end
@@ -3306,8 +3550,23 @@ local function stepAutoLevel()
 		end
 	end
 
-	local qAnchor = vecOf(q.pos)
-	local mob = findMob(q.mob, Runtime.lastMobPos or qAnchor, 2600, true)
+	-- 3. متابعة نفس الوحش حتى يموت تماماً أو إيجاد أقرب وحش
+	local qAnchor = vecOf(q.mobPos or q.npcPos)
+	local mob = Runtime.currentTargetMob
+	if mob then
+		local mh = mob:FindFirstChildOfClass("Humanoid")
+		local mhrp = mob:FindFirstChild("HumanoidRootPart")
+		if not mob.Parent or not mh or mh.Health <= 0 or not mhrp or not exactMobMatch(mob.Name, q.mob) then
+			mob = nil
+			Runtime.currentTargetMob = nil
+		end
+	end
+	if not mob then
+		mob = findMob(q.mob, Runtime.lastMobPos or qAnchor, 4500, true)
+			or findMob(q.mob, r.Position, 4500, false)
+		Runtime.currentTargetMob = mob
+	end
+
 	if mob then
 		local hrp = mob:FindFirstChild("HumanoidRootPart")
 		local h = mob:FindFirstChildOfClass("Humanoid")
@@ -3319,25 +3578,27 @@ local function stepAutoLevel()
 		end
 	end
 
-	-- دورية ذكية بين جميع نقاط رسبون الوحش القريبة من المهمة (<= 2500 ستاد)
-	local spawns = findAllEnemySpawns(q.mob, qAnchor, 2500)
+	-- 4. إذا لم يُوجد وحش حي، الانتقال فوق منطقة الوحوش + دورية بين نقاط الرسبون
+	local spawns = findAllEnemySpawns(q.mob, qAnchor, 3000)
 	local waitAnchor = nil
 	if #spawns > 0 then
 		spawnPatrolIdx = (spawnPatrolIdx % #spawns) + 1
 		waitAnchor = spawns[spawnPatrolIdx]
 	else
-		waitAnchor = Runtime.lastMobPos or findEnemySpawnPos(q.mob, qAnchor, 2500) or qAnchor
+		waitAnchor = Runtime.lastMobPos or findEnemySpawnPos(q.mob, qAnchor, 3000) or qAnchor
 	end
+
 	if waitAnchor then
-		local waitHover = waitAnchor + Vector3.new(0, math.max(16, S.farmHeight), 0)
+		local waitHover = waitAnchor + Vector3.new(0, math.max(12, S.farmHeight), 0)
 		if (r.Position - waitHover).Magnitude > 22 then
 			Runtime.isFarmingHover = false
 			goTo(waitHover, S.tweenSpeed, function()
-				return not S.autoLevel or findMob(q.mob, waitAnchor, 2600, true) ~= nil
+				return not S.autoLevel or findMob(q.mob, waitAnchor, 4500, false) ~= nil
 			end)
 		end
 		if S.autoLevel then
 			Runtime.hoverPos = waitHover
+			Runtime.lookTarget = waitAnchor
 			Runtime.isFarmingHover = true
 			equipWeapon()
 			buso()
@@ -3346,6 +3607,7 @@ local function stepAutoLevel()
 	return true
 end
 
+local visitedRaidIslands = {}
 local function findNextRaidIsland(playerPos)
 	local wo = WS:FindFirstChild("_WorldOrigin")
 	local loc = wo and wo:FindFirstChild("Locations")
@@ -3354,37 +3616,54 @@ local function findNextRaidIsland(playerPos)
 		for _, m in ipairs(ef:GetChildren()) do
 			local h = m:FindFirstChildOfClass("Humanoid")
 			local hrp = m:FindFirstChild("HumanoidRootPart")
-			if h and hrp and h.Health > 0 and (hrp.Position - playerPos).Magnitude < 3500 then
-				return hrp.Position + Vector3.new(0, 25, 0)
+			if h and hrp and h.Health > 0 and (hrp.Position - playerPos).Magnitude < 4500 then
+				return hrp.Position + Vector3.new(0, S.farmHeight or 14, 0)
 			end
 		end
 	end
 	if not loc then return nil end
-	for idx = 5, 1, -1 do
-		local isl = loc:FindFirstChild("Island " .. tostring(idx))
-		if isl then
+	for idx = 1, 5 do
+		local name = "Island " .. tostring(idx)
+		local isl = loc:FindFirstChild(name)
+		if isl and not visitedRaidIslands[name] then
 			local part = isl:IsA("BasePart") and isl or isl:FindFirstChildWhichIsA("BasePart", true)
 			if part then
 				local d = (part.Position - playerPos).Magnitude
-				if d > 120 and d < 3500 then return part.Position + Vector3.new(0, 35, 0) end
+				if d < 120 then
+					visitedRaidIslands[name] = true
+				elseif d < 5000 then
+					return part.Position + Vector3.new(0, 35, 0)
+				end
 			end
 		end
 	end
-	local closest, minD = nil, math.huge
-	for _, isl in ipairs(loc:GetChildren()) do
-		local part = isl:IsA("BasePart") and isl or isl:FindFirstChildWhichIsA("BasePart", true)
-		if part and isl.Name:find("Island", 1, true) then
-			local d = (part.Position - playerPos).Magnitude
-			if d > 120 and d < 3500 and d < minD then minD = d; closest = part.Position + Vector3.new(0, 35, 0) end
+	table.clear(visitedRaidIslands)
+	return nil
+end
+
+-- مساعد عام لاصطياد بوس (يبحث في Enemies ثم ReplicatedStorage / الإحداثيات المعروفة)
+local function huntBossByName(bossName, stopCheck)
+	local mob = findMob(bossName)
+	if mob then
+		attackMob(mob, nil, stopCheck)
+		return true
+	end
+	local remotePos = findUnstreamedBossPos(bossName)
+	if remotePos then
+		local r = root()
+		if r and (r.Position - remotePos).Magnitude > 140 then
+			stopFarmHold()
+			goTo(remotePos + Vector3.new(0, 20, 0), S.tweenSpeed, stopCheck)
+			return true
 		end
 	end
-	return closest
+	return false
 end
 
 local lastFruitNotif, lastMasterySkill = 0, 0
 local lastEliteHop, lastDoughHop, lastBerryHop = 0, 0, 0
 
--- مهام مرتبة حسب الأولوية (يمنع تضارب الحركة والطفو)
+-- مهام مرتبة حسب الأولوية
 local PRIORITY_TASKS = {
 	-- 1. صائد الفواكه وجامع الفواكه
 	{name = "صائد الفاكهة", fn = function()
@@ -3434,7 +3713,7 @@ local PRIORITY_TASKS = {
 				for _, m in ipairs(ef:GetChildren()) do
 					local h = m:FindFirstChildOfClass("Humanoid")
 					local hrp = m:FindFirstChild("HumanoidRootPart")
-					if h and hrp and h.Health > 0 and (hrp.Position - r.Position).Magnitude < 1500 then
+					if h and hrp and h.Health > 0 and (hrp.Position - r.Position).Magnitude < 1800 then
 						bringMobsAround(hrp.Position, nil, S.bringRadius)
 						attackMob(m, nil, function() return not S.autoRaid end)
 						return true
@@ -3449,17 +3728,20 @@ local PRIORITY_TASKS = {
 					return true
 				end
 			end
+		else
+			table.clear(visitedRaidIslands)
 		end
 		if S.autoKillLaw then
-			local mob = findMob("Law") or findMob("Order")
+			if huntBossByName("Order", function() return not S.autoKillLaw end) then return true end
+			local mob = findMob("Law")
 			if mob then attackMob(mob, nil, function() return not S.autoKillLaw end); return true end
 		end
 		if S.autoDungeon then
-			local mob = findNearestEnemy(nil, 2000)
+			local mob = findNearestEnemy(nil, 2500)
 			if mob then
 				attackMob(mob, nil, function() return not S.autoDungeon end); return true
 			else
-				local relic = findNearestByName({"relic", "up", "stair", "portal"}, 1500, WS)
+				local relic = findNearestByName({"relic", "up", "stair", "portal"}, 1800, WS)
 				if relic then
 					goTo(relic.Position + Vector3.new(0, 4, 0), S.tweenSpeed, function() return not S.autoDungeon end)
 					touchPart(relic, true)
@@ -3470,11 +3752,10 @@ local PRIORITY_TASKS = {
 		return false
 	end},
 
-	-- 3. حدث الكريسماس 2026 (Krampus / Gift Boxes / North Pole)
+	-- 3. حدث الكريسماس 2026
 	{name = "حدث الكريسماس", fn = function()
 		if S.autoKrampus then
-			local boss = findMob("Krampus")
-			if boss then attackMob(boss, nil, function() return not S.autoKrampus end); return true end
+			if huntBossByName("Krampus", function() return not S.autoKrampus end) then return true end
 		end
 		if S.autoChristmas then
 			local boss = findMob("Krampus")
@@ -3537,19 +3818,25 @@ local PRIORITY_TASKS = {
 	{name = "البوسات", fn = function()
 		if S.autoFactory and SEA == 2 then
 			local core = findMob("Core")
-			if core then attackMob(core, 10, function() return not S.autoFactory end); return true end
+			if core then
+				attackMob(core, 10, function() return not S.autoFactory end)
+				return true
+			end
+			local facPos = Vector3.new(436, 211, -432)
+			local r = root()
+			if r and (r.Position - facPos).Magnitude > 140 then
+				goTo(facPos, S.tweenSpeed, function() return not S.autoFactory end)
+				return true
+			end
 		end
 		if S.autoKillIndra then
-			local mob = findMob("rip_indra") or findMob("Indra")
-			if mob then attackMob(mob, nil, function() return not S.autoKillIndra end); return true end
+			if huntBossByName("rip_indra True Form", function() return not S.autoKillIndra end) then return true end
 		end
 		if S.autoTyrant then
-			local mob = findMob("Tyrant")
-			if mob then attackMob(mob, nil, function() return not S.autoTyrant end); return true end
+			if huntBossByName("Tyrant of the Skies", function() return not S.autoTyrant end) then return true end
 		end
 		if S.autoBoss and S.boss ~= "" then
-			local mob = findMob(S.boss)
-			if mob then attackMob(mob, nil, function() return not S.autoBoss end); return true end
+			if huntBossByName(S.boss, function() return not S.autoBoss end) then return true end
 		end
 		if S.autoAllBoss then
 			local ef = enemyFolder()
@@ -3561,6 +3848,15 @@ local PRIORITY_TASKS = {
 					end
 				end
 			end
+			for _, m in ipairs(RS:GetChildren()) do
+				if isBossModel(m) then
+					local hrp = m:FindFirstChild("HumanoidRootPart") or m:FindFirstChildWhichIsA("BasePart", true)
+					if hrp then
+						goTo(hrp.Position + Vector3.new(0, 20, 0), S.tweenSpeed, function() return not S.autoAllBoss end)
+						return true
+					end
+				end
+			end
 		end
 		if S.autoElite or S.eliteHop then
 			local ef = enemyFolder()
@@ -3569,7 +3865,22 @@ local PRIORITY_TASKS = {
 					local n = m.Name:lower()
 					if n:find("diablo", 1, true) or n:find("deandre", 1, true) or n:find("urban", 1, true) or n:find("elite", 1, true) then
 						local h = m:FindFirstChildOfClass("Humanoid")
-						if h and h.Health > 0 then attackMob(m, nil, function() return not (S.autoElite or S.eliteHop) end); return true end
+						if h and h.Health > 0 then
+							if not questVisible() then comm("EliteHunter") end
+							attackMob(m, nil, function() return not (S.autoElite or S.eliteHop) end)
+							return true
+						end
+					end
+				end
+			end
+			for _, m in ipairs(RS:GetChildren()) do
+				local n = m.Name:lower()
+				if n:find("diablo", 1, true) or n:find("deandre", 1, true) or n:find("urban", 1, true) then
+					local hrp = m:FindFirstChild("HumanoidRootPart") or m:FindFirstChildWhichIsA("BasePart", true)
+					if hrp then
+						if not questVisible() then comm("EliteHunter") end
+						goTo(hrp.Position + Vector3.new(0, 20, 0), S.tweenSpeed, function() return not (S.autoElite or S.eliteHop) end)
+						return true
 					end
 				end
 			end
@@ -3587,6 +3898,10 @@ local PRIORITY_TASKS = {
 		if S.autoPirateRaid and SEA == 3 then
 			local r = root(); if not r then return false end
 			local castlePos = Vector3.new(-5540, 314, -2980)
+			if (r.Position - castlePos).Magnitude > 900 then
+				goTo(castlePos, S.tweenSpeed, function() return not S.autoPirateRaid end)
+				return true
+			end
 			local ef = enemyFolder()
 			if ef then
 				for _, m in ipairs(ef:GetChildren()) do
@@ -3720,6 +4035,13 @@ local PRIORITY_TASKS = {
 				if hrp then bringMobsAround(hrp.Position, S.farmMob, S.bringRadius) end
 				attackMob(mob, nil, function() return not S.autoFarmMob end)
 				return true
+			else
+				for _, q in ipairs(Quests[SEA] or {}) do
+					if exactMobMatch(q.mob, S.farmMob) then
+						goTo(vecOf(q.mobPos), S.tweenSpeed, function() return not S.autoFarmMob end)
+						return true
+					end
+				end
 			end
 		end
 		if S.autoFarmIsland and S.farmIsland ~= "" then
@@ -3762,11 +4084,12 @@ local PRIORITY_TASKS = {
 		if S.autoAccessory and S.accessory ~= "" and not getTool(S.accessory) then
 			local accBossMap = {
 				["Pale Scarf"] = "Cake Prince", ["Dark Coat"] = "Darkbeard", ["Swan Glasses"] = "Don Swan",
-				["Valkyrie Helmet"] = "rip_indra", ["Krampus Antlers Crown"] = "Krampus", ["Lei"] = "Stone",
+				["Valkyrie Helmet"] = "rip_indra True Form", ["Krampus Antlers Crown"] = "Krampus", ["Lei"] = "Stone",
 				["Pretty Helmet"] = "Island Empress", ["Bandanna"] = "Vice Admiral",
 			}
 			local wantBoss = accBossMap[S.accessory]
-			local mob = (wantBoss and findMob(wantBoss)) or findNearestEnemy()
+			if wantBoss and huntBossByName(wantBoss, function() return not S.autoAccessory end) then return true end
+			local mob = findNearestEnemy()
 			if mob then attackMob(mob, nil, function() return not S.autoAccessory end); return true end
 		end
 		if S.autoGun and S.gun ~= "" and not getTool(S.gun) then
@@ -3891,13 +4214,14 @@ local PRIORITY_TASKS = {
 			if not mh or not mhrp or mh.Health <= 0 or not r then return false end
 			local pct = mh.MaxHealth > 0 and (mh.Health / mh.MaxHealth * 100) or 100
 			local targetPos = mhrp.Position + getFarmOffset()
-			if (r.Position - targetPos).Magnitude > 16 then
+			if (r.Position - targetPos).Magnitude > 55 then
 				Runtime.isFarmingHover = false
-				if not goTo(targetPos, S.tweenSpeed, function() return not (S.autoMasteryFruit or S.autoMasteryGun or S.autoMasterySword) end) then
-					return true
-				end
+				goTo(targetPos, S.tweenSpeed, function() return not (S.autoMasteryFruit or S.autoMasteryGun or S.autoMasterySword) end)
+				return true
 			end
-			Runtime.hoverPos = targetPos; Runtime.isFarmingHover = true
+			Runtime.hoverPos = targetPos
+			Runtime.lookTarget = mhrp.Position
+			Runtime.isFarmingHover = true
 			buso()
 			if pct <= S.masteryHealthPct then
 				if S.autoMasteryFruit or S.masteryTool == "فاكهة" then
@@ -3907,7 +4231,7 @@ local PRIORITY_TASKS = {
 				else
 					equipCategory({"sword"})
 				end
-				local delay = math.max(0.3, S.skillDelay)
+				local delay = math.max(0.25, S.skillDelay)
 				if os.clock() - lastMasterySkill > delay then
 					lastMasterySkill = os.clock()
 					if S.masteryZ then pressKey(Enum.KeyCode.Z) end
@@ -3917,7 +4241,7 @@ local PRIORITY_TASKS = {
 					if S.masteryF then pressKey(Enum.KeyCode.F) end
 				end
 			else
-				performAttack(mhrp.Position, 90, mob.Name)
+				performAttack(mhrp.Position, 100, mob.Name)
 			end
 			return true
 		end
@@ -3933,8 +4257,11 @@ local PRIORITY_TASKS = {
 	-- 10. جمع الصناديق والتوت والأغراض الأرضية
 	{name = "جمع الموارد", fn = function()
 		if S.autoChest or S.autoChestTP then
-			local map = WS:FindFirstChild("Map")
-			local part = findNearestByName({"chest"}, 5000, map or WS, true)
+			local chestRoot = WS:FindFirstChild("ChestModels") or WS:FindFirstChild("Map") or WS
+			local part = findNearestByName({"chest"}, 6000, chestRoot, true)
+			if not part and chestRoot ~= WS then
+				part = findNearestByName({"chest"}, 6000, WS:FindFirstChild("Map") or WS, true)
+			end
 			if part then
 				if S.autoChestTP then
 					tpTo(part.Position + Vector3.new(0, 3, 0))
@@ -3996,10 +4323,10 @@ local PRIORITY_TASKS = {
 	end},
 }
 
--- المنسق الرئيسي للأنشطة (Dispatcher)
+-- المنسق الرئيسي للأنشطة (سريع الاستجابة)
 task.spawn(function()
 	while not STOP.stopped do
-		task.wait(0.08)
+		task.wait(0.02)
 		if alive() then
 			local ran = false
 			for _, taskEntry in ipairs(PRIORITY_TASKS) do
@@ -4023,11 +4350,12 @@ task.spawn(function()
 	end
 end)
 
--- ===================== الحلقات المساندة (لا تتعارض مع الحركة) =====================
--- القتال السريع والهالة
+-- ===================== الحلقات المساندة المستمرة =====================
+-- محرك الضرب الفائق والهالة (يعمل باستمرار أثناء التلفيل والبوسات والوضع العادي!)
 task.spawn(function()
 	while not STOP.stopped do
-		task.wait(math.max(0.06, S.fastDelay))
+		local waitT = math.max(0.01, S.fastDelay or 0.015)
+		task.wait(waitT)
 		if not S.safeMode and alive() then
 			if S.killAura then
 				pcall(function()
@@ -4037,11 +4365,15 @@ task.spawn(function()
 					if S.auraPrediction then center = center + r.CFrame.LookVector * (S.auraRadius * 0.35) end
 					if not hitEnemies(center, S.auraRadius) then clickAttack() end
 				end)
-			elseif S.fastAttack and Runtime.currentTask == "خامل" then
+			elseif S.fastAttack then
 				pcall(function()
 					local r = root(); if not r then return end
-					equipWeapon()
-					if not hitEnemies(r.Position, 75) then clickAttack() end
+					if Runtime.currentTask ~= "خامل" or findNearestEnemy(r.Position, 75) then
+						equipWeapon(); buso()
+						if not hitEnemies(r.Position, 95) and Runtime.currentTask ~= "خامل" then
+							clickAttack()
+						end
+					end
 				end)
 			end
 		end
@@ -4051,7 +4383,7 @@ end)
 -- إحضار الوحوش عند التفعيل المستقل
 task.spawn(function()
 	while not STOP.stopped do
-		task.wait(0.25)
+		task.wait(0.2)
 		if S.bringMobs and not S.safeMode and not S.autoLevel and alive() then
 			pcall(function()
 				local r = root()
@@ -4086,7 +4418,6 @@ task.spawn(function()
 		task.wait(0.5)
 		tickCount = tickCount + 1
 		if alive() then
-			-- تخزين الفواكه التلقائي
 			if S.autoStoreFruit then
 				pcall(function()
 					local c, bag = char(), backpack()
@@ -4101,11 +4432,9 @@ task.spawn(function()
 					end
 				end)
 			end
-			-- نقاط الإحصائيات
 			if S.autoStatOn and S.autoStat ~= "" then
 				pcall(function() comm("AddPoint", S.autoStat, S.autoStatAmount) end)
 			end
-			-- شريحة الغارة وبدئها
 			if S.autoBuyChip and os.clock() - lastChip > 1.5 then
 				lastChip = os.clock()
 				pcall(function() comm("RaidsNpc", "Select", S.raidChip) end)
@@ -4121,11 +4450,10 @@ task.spawn(function()
 					end
 				end)
 			end
-			-- هاكي الملاحظة وقدرات العرق (كل 1.5 ثانية)
 			if tickCount % 3 == 0 then
 				pcall(function()
 					if S.autoKen and os.clock() - lastKenPress > 4 then
-						local _, _ = resolveNetRemotes()
+						resolveNetRemotes()
 						local pg = lp:FindFirstChild("PlayerGui")
 						local hasKen = pg and pg:FindFirstChild("Main") and pg.Main:FindFirstChild("Ken")
 						if not hasKen or (hasKen:IsA("GuiObject") and not hasKen.Visible) then
@@ -4176,7 +4504,6 @@ task.spawn(function()
 					if S.autoCompleteFishQuest and not questVisible() then comm("Fishing", "StartQuest") end
 				end)
 			end
-			-- أفعال بطيئة (كل 4 ثوانٍ)
 			if tickCount % 8 == 0 then
 				pcall(function()
 					if S.autoSpawn then comm("SetSpawnPoint") end
@@ -4360,7 +4687,6 @@ local function espTick()
 		end
 	end
 
-	-- الأولوية القصوى في الـ Highlight: الفواكه واللاعبين والبوسات
 	if S.espFruits then
 		for _, v in ipairs(WS:GetChildren()) do
 			if (v:IsA("Tool") or v:IsA("Model")) and string.find(v.Name:lower(), "fruit", 1, true) then
@@ -4394,7 +4720,7 @@ local function espTick()
 						local pct = mh.MaxHealth > 0 and math.floor(mh.Health / mh.MaxHealth * 100) or 100
 						handle(hrp, hrp.Position, m.Name .. " (" .. pct .. "%)",
 							isBoss and Color3.fromRGB(255, 85, 85) or Color3.fromRGB(255, 185, 65),
-							not isBoss) -- الأعداء العاديون بدون Highlight لتوفير الحد للـ Boss والفواكه
+							not isBoss)
 					end
 				end
 			end
@@ -4404,6 +4730,14 @@ local function espTick()
 	if S.espChest then
 		if os.clock() - lastChestScan > 4 then
 			lastChestScan = os.clock(); chestCache = {}
+			local cm = WS:FindFirstChild("ChestModels")
+			if cm then
+				for _, d in ipairs(cm:GetDescendants()) do
+					if d:IsA("BasePart") and d.Transparency < 1 then
+						chestCache[#chestCache + 1] = d
+					end
+				end
+			end
 			local map = WS:FindFirstChild("Map")
 			if map then
 				for _, d in ipairs(map:GetDescendants()) do
@@ -4773,9 +5107,9 @@ task.spawn(function()
 end)
 
 -- تحميل الإعدادات المحفوظة تلقائياً عند التشغيل وحفظها دورياً
-if type(readfile) == "function" and type(isfile) == "function" and isfile("BFLegend_Config.json") then
+if type(readfile) == "function" and type(isfile) == "function" and isfile("BFLegend_Config_v7.json") then
 	pcall(function()
-		local data = HttpService:JSONDecode(readfile("BFLegend_Config.json"))
+		local data = HttpService:JSONDecode(readfile("BFLegend_Config_v7.json"))
 		if type(data) == "table" and data.autoSaveCfg ~= false then
 			for k, v in pairs(data) do
 				if S[k] ~= nil and type(S[k]) == type(v) then S[k] = v end
@@ -4801,11 +5135,11 @@ task.spawn(function()
 				local enc = HttpService:JSONEncode(S)
 				if enc ~= lastSaved then
 					lastSaved = enc
-					writefile("BFLegend_Config.json", enc)
+					writefile("BFLegend_Config_v7.json", enc)
 				end
 			end)
 		end
 	end
 end)
 
-toast("Blox Fruits Legend Ultra 6.0", "تم التحميل ✅ دقة فائقة • تحديث 26 ديسمبر 2026")
+toast("Blox Fruits Legend Ultra 7.0", "تم التحميل ✅ إصلاح شامل للتلفيل والضرب الخارق")
